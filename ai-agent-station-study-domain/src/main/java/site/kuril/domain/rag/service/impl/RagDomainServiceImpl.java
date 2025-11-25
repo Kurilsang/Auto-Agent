@@ -3,7 +3,10 @@ package site.kuril.domain.rag.service.impl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
-import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import site.kuril.domain.rag.model.valobj.DocumentTypeEnum;
+import site.kuril.domain.rag.service.analyzer.DocumentTypeAnalyzer;
+import site.kuril.domain.rag.service.splitter.IDocumentSplitter;
+import site.kuril.domain.rag.service.splitter.SplitterFactory;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,12 @@ public class RagDomainServiceImpl implements IRagDomainService {
 
     @Resource
     private IAiClientRagOrderDao aiClientRagOrderDao;
+
+    @Resource
+    private DocumentTypeAnalyzer documentTypeAnalyzer;
+
+    @Resource
+    private SplitterFactory splitterFactory;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -72,34 +81,41 @@ public class RagDomainServiceImpl implements IRagDomainService {
             entity.setDocumentCount(documents.size());
             log.info("文档读取完成，共 {} 个文档片段", documents.size());
 
-            // 4. 文档切片
-            log.info("开始文档切片，chunkSize={}, chunkOverlap={}", 
-                    entity.getChunkSize(), entity.getChunkOverlap());
-            TokenTextSplitter splitter = new TokenTextSplitter(
-                    entity.getChunkSize(), 
-                    entity.getChunkOverlap(), 
-                    5, 
-                    10000
+            // 4. 文档类型识别（调用大模型）
+            String documentContent = documents.isEmpty() ? "" : documents.get(0).getText();
+            DocumentTypeEnum documentType = documentTypeAnalyzer.analyzeDocumentType(
+                    documentContent, 
+                    file.getOriginalFilename()
             );
-            List<Document> chunks = splitter.apply(documents);
+            log.info("文档类型识别完成: {} ({})", documentType.getCode(), documentType.getName());
+
+            // 5. 根据文档类型选择切片策略
+            IDocumentSplitter splitter = splitterFactory.getSplitterByDocumentType(documentType);
+            log.info("选择切片器: {}", splitter.getType());
+
+            // 6. 文档切片
+            log.info("开始文档切片，切片策略: {}", splitter.getType());
+            List<Document> chunks = splitter.split(documents);
             entity.setChunkCount(chunks.size());
             log.info("文档切片完成，共 {} 个切片", chunks.size());
 
-            // 5. 添加元数据
+            // 7. 添加元数据
             chunks.forEach(chunk -> {
                 chunk.getMetadata().put("knowledge", entity.getKnowledgeTag());
                 chunk.getMetadata().put("ragId", entity.getRagId());
                 chunk.getMetadata().put("ragName", entity.getRagName());
                 chunk.getMetadata().put("fileName", file.getOriginalFilename());
                 chunk.getMetadata().put("uploadTime", LocalDateTime.now().toString());
+                chunk.getMetadata().put("documentType", documentType.getCode());
+                chunk.getMetadata().put("splitterType", splitter.getType());
             });
 
-            // 6. 存储到向量数据库
+            // 8. 存储到向量数据库
             log.info("开始存储向量到数据库");
             vectorStore.accept(chunks);
             log.info("向量存储完成");
 
-            // 7. 保存知识库配置到MySQL
+            // 9. 保存知识库配置到MySQL
             AiClientRagOrder ragOrder = AiClientRagOrder.builder()
                     .ragId(entity.getRagId())
                     .ragName(entity.getRagName())
@@ -119,7 +135,7 @@ public class RagDomainServiceImpl implements IRagDomainService {
                 aiClientRagOrderDao.insert(ragOrder);
             }
 
-            // 8. 计算处理耗时
+            // 10. 计算处理耗时
             long processingTime = System.currentTimeMillis() - startTime;
             entity.setProcessingTime(processingTime);
             entity.setCreateTime(LocalDateTime.now());
