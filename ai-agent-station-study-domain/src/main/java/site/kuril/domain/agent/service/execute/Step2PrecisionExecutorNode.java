@@ -67,8 +67,8 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
                 .prompt(executionPrompt)
                 .options(optionsBuilder.build())
                 .advisors(a -> a
-                        .param("CHAT_MEMORY_CONVERSATION_ID", requestParameter.getSessionId())
-                        .param("CHAT_MEMORY_RETRIEVE_SIZE", 1024))
+                        .param("chat_memory_conversation_id", requestParameter.getSessionId())
+                        .param("chat_memory_response_size", 1024))
                 .call().content();
 
         // 解析执行结果并发送SSE

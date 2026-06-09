@@ -575,7 +575,7 @@
             return;
         }
 
-        // 显示用户消息
+        // 显示用户消息（追加到现有对话）
         addUserMessage(message);
 
         // 清空输入框
@@ -589,8 +589,7 @@
         // 显示加载状态
         document.getElementById('loading').style.display = 'block';
 
-        // 每次对话生成新的会话ID
-        sessionId = generateSessionId();
+        // 复用当前会话ID，保持多轮对话连续性
         document.getElementById('sessionId').textContent = sessionId;
 
         // 准备请求数据
@@ -618,9 +617,6 @@
             // 处理流式响应
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
-
-            // 清空之前的AI消息（保留欢迎消息）
-            clearPreviousMessages();
 
             isConnected = true;
 

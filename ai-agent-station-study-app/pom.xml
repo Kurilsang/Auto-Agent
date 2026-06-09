@@ -116,6 +116,10 @@
         <!-- 工程模块；启动依赖 trigger->domain, infrastructure-->
         <dependency>
             <groupId>cn.bugstack.ai</groupId>
+            <artifactId>ai-agent-station-study-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>cn.bugstack.ai</groupId>
             <artifactId>ai-agent-station-study-trigger</artifactId>
         </dependency>
         <dependency>

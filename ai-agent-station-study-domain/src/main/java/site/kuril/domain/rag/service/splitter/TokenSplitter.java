@@ -21,11 +21,11 @@ public class TokenSplitter implements IDocumentSplitter {
 
     public TokenSplitter() {
         // 默认配置：800 token切片，0 overlap
-        this.tokenTextSplitter = new TokenTextSplitter(800, 0, 5, 10000);
+        this.tokenTextSplitter = new TokenTextSplitter(800, 0, 5, 10000, true);
     }
 
     public TokenSplitter(int chunkSize, int chunkOverlap) {
-        this.tokenTextSplitter = new TokenTextSplitter(chunkSize, chunkOverlap, 5, 10000);
+        this.tokenTextSplitter = new TokenTextSplitter(chunkSize, chunkOverlap, 5, 10000, true);
     }
 
     @Override

@@ -3,6 +3,7 @@ package site.kuril.domain.rag.service.impl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
+import site.kuril.domain.rag.adapter.repository.IRagRepository;
 import site.kuril.domain.rag.model.valobj.DocumentTypeEnum;
 import site.kuril.domain.rag.service.analyzer.DocumentTypeAnalyzer;
 import site.kuril.domain.rag.service.splitter.IDocumentSplitter;
@@ -14,8 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import site.kuril.domain.rag.model.entity.RagUploadEntity;
 import site.kuril.domain.rag.service.IRagDomainService;
-import site.kuril.infrastructure.dao.IAiClientRagOrderDao;
-import site.kuril.infrastructure.dao.po.AiClientRagOrder;
 
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
@@ -35,7 +34,7 @@ public class RagDomainServiceImpl implements IRagDomainService {
     private VectorStore vectorStore;
 
     @Resource
-    private IAiClientRagOrderDao aiClientRagOrderDao;
+    private IRagRepository ragRepository;
 
     @Resource
     private DocumentTypeAnalyzer documentTypeAnalyzer;
@@ -116,24 +115,12 @@ public class RagDomainServiceImpl implements IRagDomainService {
             log.info("向量存储完成");
 
             // 9. 保存知识库配置到MySQL
-            AiClientRagOrder ragOrder = AiClientRagOrder.builder()
-                    .ragId(entity.getRagId())
-                    .ragName(entity.getRagName())
-                    .knowledgeTag(entity.getKnowledgeTag())
-                    .status(entity.getStatus())
-                    .createTime(LocalDateTime.now())
-                    .updateTime(LocalDateTime.now())
-                    .build();
-
-            // 检查是否已存在，如果存在则更新，否则插入
-            AiClientRagOrder existingRag = aiClientRagOrderDao.queryByRagId(entity.getRagId());
-            if (existingRag != null) {
-                log.info("知识库已存在，执行更新操作: ragId={}", entity.getRagId());
-                aiClientRagOrderDao.updateByRagId(ragOrder);
-            } else {
-                log.info("新知识库，执行插入操作: ragId={}", entity.getRagId());
-                aiClientRagOrderDao.insert(ragOrder);
-            }
+            ragRepository.saveOrUpdateRagOrder(
+                    entity.getRagId(),
+                    entity.getRagName(),
+                    entity.getKnowledgeTag(),
+                    entity.getStatus()
+            );
 
             // 10. 计算处理耗时
             long processingTime = System.currentTimeMillis() - startTime;
@@ -160,13 +147,13 @@ public class RagDomainServiceImpl implements IRagDomainService {
             log.info("开始删除知识库: ragId={}", ragId);
             
             // 从MySQL删除配置
-            int rows = aiClientRagOrderDao.deleteByRagId(ragId);
+            boolean deleted = ragRepository.deleteByRagId(ragId);
             
             // 注意：PgVector中的向量数据需要手动清理
             // 可以通过metadata中的ragId进行过滤删除
             log.warn("知识库配置已删除，但向量数据需要手动清理: ragId={}", ragId);
             
-            return rows > 0;
+            return deleted;
             
         } catch (Exception e) {
             log.error("删除知识库失败: ragId={}, error={}", ragId, e.getMessage(), e);

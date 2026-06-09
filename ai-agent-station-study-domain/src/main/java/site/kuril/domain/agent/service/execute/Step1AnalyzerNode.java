@@ -51,8 +51,8 @@ public class Step1AnalyzerNode extends AbstractExecuteSupport {
                         .temperature(0.3)
                         .build())
                 .advisors(a -> a
-                        .param("CHAT_MEMORY_CONVERSATION_ID", requestParameter.getSessionId())
-                        .param("CHAT_MEMORY_RETRIEVE_SIZE", 1024))
+                        .param("chat_memory_conversation_id", requestParameter.getSessionId())
+                        .param("chat_memory_response_size", 1024))
                 .call().content();
 
         // 解析分析结果并发送SSE

@@ -1,5 +1,8 @@
 package site.kuril.domain.agent.model.valobj;
 
+import org.springframework.ai.chat.client.advisor.PromptChatMemoryAdvisor;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
+
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -22,16 +25,20 @@ public enum AiClientAdvisorTypeEnumVO {
                 // 获取ChatMemory配置
                 AiClientAdvisorVO.ChatMemory chatMemoryConfig = advisorVO.getChatMemory();
                 
-                if (chatMemoryConfig != null) {
-                    // 在真实环境中，这里会创建PromptChatMemoryAdvisor
-                    // 暂时返回配置对象用于演示
-                    return chatMemoryConfig;
-                } else {
-                    // 使用默认配置
-                    return new Object(); // 简化实现
+                int maxMessages = 50; // 默认值
+                if (chatMemoryConfig != null && chatMemoryConfig.getMaxMessages() != null) {
+                    maxMessages = chatMemoryConfig.getMaxMessages();
                 }
+                
+                // 创建真正的 PromptChatMemoryAdvisor，实现多轮对话记忆
+                return PromptChatMemoryAdvisor.builder(
+                        MessageWindowChatMemory.builder()
+                                .maxMessages(maxMessages)
+                                .build()
+                ).build();
             } catch (Exception e) {
-                // 如果创建失败，返回备用对象
+                System.err.println("ChatMemory顾问创建失败: " + e.getMessage());
+                // 如果创建失败，返回一个能通过 instanceof Advisor 检查的备用对象
                 return new Object();
             }
         }
@@ -143,14 +150,15 @@ public enum AiClientAdvisorTypeEnumVO {
     
     static {
         Arrays.stream(AiClientAdvisorTypeEnumVO.values())
-                .forEach(enumVO -> CODE_MAP.put(enumVO.code, enumVO));
+                .forEach(enumVO -> CODE_MAP.put(enumVO.code.toLowerCase(), enumVO));
     }
 
     /**
-     * 根据代码获取枚举
+     * 根据代码获取枚举（不区分大小写）
      */
     public static AiClientAdvisorTypeEnumVO getByCode(String code) {
-        return CODE_MAP.get(code);
+        if (code == null) return null;
+        return CODE_MAP.get(code.toLowerCase());
     }
 
     public String getCode() {

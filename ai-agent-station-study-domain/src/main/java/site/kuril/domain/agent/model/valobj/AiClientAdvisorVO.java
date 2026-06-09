@@ -74,9 +74,9 @@ public class AiClientAdvisorVO {
     public void parseExtParam() {
         if (StringUtils.isNotBlank(extParam)) {
             try {
-                if ("ChatMemory".equals(advisorType)) {
+                if (advisorType != null && advisorType.toLowerCase().contains("chat_memory")) {
                     this.chatMemory = JSON.parseObject(extParam, ChatMemory.class);
-                } else if ("RagAnswer".equals(advisorType)) {
+                } else if (advisorType != null && advisorType.toLowerCase().contains("rag_answer")) {
                     this.ragAnswer = JSON.parseObject(extParam, RagAnswer.class);
                 }
             } catch (Exception e) {
