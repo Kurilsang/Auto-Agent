@@ -5,6 +5,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import io.modelcontextprotocol.client.McpSyncClient;
+import reactor.core.publisher.Flux;
 import site.kuril.domain.agent.model.entity.AutoAgentExecuteResultEntity;
 import org.springframework.stereotype.Service;
 import site.kuril.domain.agent.model.entity.ExecuteCommandEntity;
@@ -51,7 +52,7 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
         McpSyncClient[] mcpClients = getMcpClientsForClient(executorConfig.getClientId());
         
         // 执行具体任务
-        log.info("🔧 开始精准任务执行...");
+        log.info("🔧 开始精准任务执行（流式输出）...");
         OpenAiChatOptions.Builder optionsBuilder = OpenAiChatOptions.builder()
                 .model("gpt-4o")
                 .maxTokens(4000)
@@ -63,17 +64,17 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
             optionsBuilder.toolCallbacks(new SyncMcpToolCallbackProvider(mcpClients).getToolCallbacks());
         }
         
-        String executionResult = chatClient
+        Flux<String> flux = chatClient
                 .prompt(executionPrompt)
                 .options(optionsBuilder.build())
                 .advisors(a -> a
                         .param("chat_memory_conversation_id", requestParameter.getSessionId())
                         .param("chat_memory_response_size", 1024))
-                .call().content();
+                .stream().content();
 
-        // 解析执行结果并发送SSE
-        parseExecutionResult(dynamicContext, executionResult, requestParameter.getSessionId());
-        
+        int step = dynamicContext.getStep();
+        String executionResult = streamAndCollect(flux, "execution", dynamicContext, step, requestParameter.getSessionId());
+
         // 将执行结果保存到动态上下文中
         dynamicContext.setValue("executionResult", executionResult);
         
@@ -135,106 +136,20 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
     }
     
     /**
-     * 解析执行结果并发送SSE
+     * 提取结果摘要
      */
-    private void parseExecutionResult(DefaultAutoAgentExecuteStrategyFactory.DynamicContext dynamicContext, 
-                                    String executionResult, String sessionId) {
-        int step = dynamicContext.getStep();
-        log.info("\n⚡ === 第 {} 步执行结果 ===", step);
-        log.info("{}", executionResult);
-        
-        // 先发送完整的执行结果
-        sendExecutionSubResult(dynamicContext, "execution_process", executionResult, sessionId);
-        
-        // 解析不同部分并分别发送
-        String[] lines = executionResult.split("\n");
-        String currentSection = "";
-        StringBuilder sectionContent = new StringBuilder();
-        
-        for (String line : lines) {
-            line = line.trim();
-            if (line.isEmpty()) continue;
-            
-            // 识别不同的执行部分
-            if (line.contains("执行目标:")) {
-                // 发送上一个section
-                sendExecutionSubResult(dynamicContext, getExecutionSubType(currentSection), sectionContent.toString(), sessionId);
-                currentSection = "target";
-                sectionContent = new StringBuilder();
-                log.info("\n🎯 执行目标:");
-                continue;
-            } else if (line.contains("执行过程:")) {
-                sendExecutionSubResult(dynamicContext, getExecutionSubType(currentSection), sectionContent.toString(), sessionId);
-                currentSection = "process";
-                sectionContent = new StringBuilder();
-                log.info("\n🔧 执行过程:");
-                continue;
-            } else if (line.contains("执行结果:")) {
-                sendExecutionSubResult(dynamicContext, getExecutionSubType(currentSection), sectionContent.toString(), sessionId);
-                currentSection = "result";
-                sectionContent = new StringBuilder();
-                log.info("\n📈 执行结果:");
-                continue;
-            } else if (line.contains("质量检查:")) {
-                sendExecutionSubResult(dynamicContext, getExecutionSubType(currentSection), sectionContent.toString(), sessionId);
-                currentSection = "quality";
-                sectionContent = new StringBuilder();
-                log.info("\n🔍 质量检查:");
-                continue;
-            }
-            
-            // 收集内容
-            sectionContent.append(line).append("\n");
-            
-            // 输出具体内容
-            switch (currentSection) {
-                case "target":
-                    log.info("   🎯 {}", line);
-                    break;
-                case "process":
-                    log.info("   ⚙️ {}", line);
-                    break;
-                case "result":
-                    log.info("   📊 {}", line);
-                    break;
-                case "quality":
-                    log.info("   ✅ {}", line);
-                    break;
-                default:
-                    if (!currentSection.isEmpty()) {
-                        log.info("   📝 {}", line);
-                    }
-                    break;
-            }
+    private String extractSummary(String content) {
+        if (content == null || content.trim().isEmpty()) {
+            return "无内容";
         }
         
-        // 发送最后一个section
-        sendExecutionSubResult(dynamicContext, getExecutionSubType(currentSection), sectionContent.toString(), sessionId);
-    }
-    
-    /**
-     * 获取执行阶段子类型
-     */
-    private String getExecutionSubType(String section) {
-        switch (section) {
-            case "target": return "execution_target";
-            case "process": return "execution_process";
-            case "result": return "execution_result";
-            case "quality": return "execution_quality";
-            default: return "execution_process";
+        // 简化处理：取前200个字符作为摘要
+        String summary = content.trim();
+        if (summary.length() > 200) {
+            summary = summary.substring(0, 200) + "...";
         }
-    }
-    
-    /**
-     * 发送执行阶段细分结果到流式输出
-     */
-    private void sendExecutionSubResult(DefaultAutoAgentExecuteStrategyFactory.DynamicContext dynamicContext, 
-                                      String subType, String content, String sessionId) {
-        if (!content.trim().isEmpty()) {
-            AutoAgentExecuteResultEntity result = AutoAgentExecuteResultEntity.createExecutionSubResult(
-                    dynamicContext.getStep(), subType, content.trim(), sessionId);
-            sendSseResult(dynamicContext, result);
-        }
+        
+        return summary;
     }
 
     /**
@@ -253,23 +168,6 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
         
         dynamicContext.getExecutionHistory().append(stepSummary);
         log.info("📋 执行历史已更新");
-    }
-
-    /**
-     * 提取结果摘要
-     */
-    private String extractSummary(String content) {
-        if (content == null || content.trim().isEmpty()) {
-            return "无内容";
-        }
-        
-        // 简化处理：取前200个字符作为摘要
-        String summary = content.trim();
-        if (summary.length() > 200) {
-            summary = summary.substring(0, 200) + "...";
-        }
-        
-        return summary;
     }
     
     /**

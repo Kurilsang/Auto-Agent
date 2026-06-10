@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 
 import site.kuril.domain.agent.model.entity.AutoAgentExecuteResultEntity;
 import site.kuril.domain.agent.model.entity.ExecuteCommandEntity;
@@ -293,20 +294,18 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
             }
             
             ChatClient chatClient = getChatClientByClientId(summaryConfig.getClientId());
-            String finalAnswer = chatClient
+            Flux<String> flux = chatClient
                     .prompt(finalAnswerPrompt)
                     .options(OpenAiChatOptions.builder()
                             .model("gpt-4o")
                             .maxTokens(3000)
                             .temperature(0.7)
                             .build())
-                    .call().content();
+                    .stream().content();
             
-            log.info("📝 最终答案已生成");
+            String finalAnswer = streamAndCollect(flux, "summary", dynamicContext, 4, requestParameter.getSessionId());
             
-            // 发送最终答案到前端
-            sendSseResult(dynamicContext, AutoAgentExecuteResultEntity.createSummarySubResult(4, "final_answer", 
-                    finalAnswer, requestParameter.getSessionId()));
+            log.info("📝 最终答案已生成（流式输出完成）");
             
         } catch (Exception e) {
             log.error("生成最终答案时出现异常", e);
@@ -374,20 +373,18 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
                         "基于专业知识和常识回答");
             
             ChatClient chatClient = getChatClientByClientId(availableConfig.getClientId());
-            String smartAnswer = chatClient
+            Flux<String> flux = chatClient
                     .prompt(smartSummaryPrompt)
                     .options(OpenAiChatOptions.builder()
                             .model("gpt-4o")
                             .maxTokens(2000)
-                            .temperature(0.3)  // 较低温度，确保答案准确
+                            .temperature(0.3)
                             .build())
-                    .call().content();
+                    .stream().content();
             
-            log.info("✅ AI智能总结答案生成完成");
+            String smartAnswer = streamAndCollect(flux, "summary", dynamicContext, 4, requestParameter.getSessionId());
             
-            // 发送AI生成的智能答案
-            sendSseResult(dynamicContext, AutoAgentExecuteResultEntity.createSummarySubResult(4, "final_answer", 
-                    smartAnswer, requestParameter.getSessionId()));
+            log.info("✅ AI智能总结答案生成完成（流式输出完成）");
                     
         } catch (Exception e) {
             log.error("AI智能总结时出现异常", e);

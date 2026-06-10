@@ -1,0 +1,22 @@
+package site.kuril.infrastructure.dao;
+
+import org.apache.ibatis.annotations.Mapper;
+import site.kuril.infrastructure.dao.po.AiConversation;
+
+import java.util.List;
+
+@Mapper
+public interface IAiConversationDao {
+
+    int insert(AiConversation conversation);
+
+    int updateById(AiConversation conversation);
+
+    int deleteByConversationId(String conversationId);
+
+    int deleteAll();
+
+    AiConversation queryByConversationId(String conversationId);
+
+    List<AiConversation> queryAll();
+}

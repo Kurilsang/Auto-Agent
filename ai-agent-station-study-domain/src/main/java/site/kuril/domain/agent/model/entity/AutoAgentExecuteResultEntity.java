@@ -248,4 +248,39 @@ public class AutoAgentExecuteResultEntity {
                 .sessionId(sessionId)
                 .build();
     }
+
+    // =================
+    // 流式输出支持
+    // =================
+
+    /**
+     * 创建流式输出块（逐字/逐token推送）
+     * @param prefixType 阶段类型标识，如 "analysis"、"execution"、"supervision"、"summary"
+     */
+    public static AutoAgentExecuteResultEntity createStreamChunk(Integer step, String prefixType, String content, String sessionId) {
+        return AutoAgentExecuteResultEntity.builder()
+                .type(prefixType)
+                .subType("streaming")
+                .step(step)
+                .content(content)
+                .completed(false)
+                .timestamp(System.currentTimeMillis())
+                .sessionId(sessionId)
+                .build();
+    }
+
+    /**
+     * 创建流式输出结束标识
+     */
+    public static AutoAgentExecuteResultEntity createStreamEnd(Integer step, String prefixType, String sessionId) {
+        return AutoAgentExecuteResultEntity.builder()
+                .type(prefixType)
+                .subType("stream_end")
+                .step(step)
+                .content("")
+                .completed(false)
+                .timestamp(System.currentTimeMillis())
+                .sessionId(sessionId)
+                .build();
+    }
 }

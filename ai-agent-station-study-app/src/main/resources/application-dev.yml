@@ -48,7 +48,7 @@ spring:
   ai:
     openai:
       base-url: https://yunwu.ai
-      api-key: sk-mWDhedqMplSqa0tE5ufbWwaLff0XV9h4j5AU0PE05skrQmXV
+      api-key: sk-tIFajhtaEFGIiEtvbamns4E941RgSeBgLXXc3ytOpEW9euph
       request-timeout: 60s  # 🕒 设置60秒请求超时，解决复杂AI任务超时问题
     vectorstore:
       pgvector:

@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
+import reactor.core.publisher.Flux;
 import site.kuril.domain.agent.adapter.port.IAgentRepository;
 import site.kuril.domain.agent.model.entity.AutoAgentExecuteResultEntity;
 import site.kuril.domain.agent.model.entity.ExecuteCommandEntity;
@@ -13,6 +14,7 @@ import site.kuril.domain.agent.service.execute.factory.DefaultAutoAgentExecuteSt
 
 import javax.annotation.Resource;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 执行抽象支撑类
@@ -182,6 +184,68 @@ public abstract class AbstractExecuteSupport implements DefaultAutoAgentExecuteS
         AutoAgentExecuteResultEntity result = AutoAgentExecuteResultEntity.createErrorResult(
                 dynamicContext.getStep(), errorMessage, sessionId);
         sendSseResult(dynamicContext, result);
+    }
+
+    // =================
+    // 流式输出支持
+    // =================
+
+    /**
+     * 流式调用LLM并将结果逐token推送到SSE，同时收集完整响应用于后续解析
+     * 
+     * @param contentFlux   LLM流式响应
+     * @param prefixType    阶段类型（analysis/execution/supervision/summary）
+     * @param dynamicContext 动态上下文
+     * @param step          当前步骤
+     * @param sessionId     会话ID
+     * @return 完整的LLM响应文本
+     */
+    protected String streamAndCollect(
+            Flux<String> contentFlux,
+            String prefixType,
+            DefaultAutoAgentExecuteStrategyFactory.DynamicContext dynamicContext,
+            int step, String sessionId) {
+        
+        ResponseBodyEmitter emitter = dynamicContext.getValue("emitter");
+        StringBuilder fullResponse = new StringBuilder();
+        AtomicBoolean streamError = new AtomicBoolean(false);
+        
+        contentFlux
+            .doOnNext(chunk -> {
+                if (chunk != null && !chunk.isEmpty()) {
+                    fullResponse.append(chunk);
+                    if (emitter != null) {
+                        try {
+                            AutoAgentExecuteResultEntity chunkResult = 
+                                AutoAgentExecuteResultEntity.createStreamChunk(step, prefixType, chunk, sessionId);
+                            String sseData = "data: " + JSON.toJSONString(chunkResult) + "\n\n";
+                            emitter.send(sseData);
+                        } catch (IOException e) {
+                            log.error("发送流式数据失败: {}", e.getMessage());
+                        }
+                    }
+                }
+            })
+            .doOnError(e -> {
+                streamError.set(true);
+                log.error("流式输出错误: {}", e.getMessage(), e);
+                sendError(dynamicContext, "流式输出错误: " + e.getMessage(), sessionId);
+            })
+            .doOnComplete(() -> {
+                if (!streamError.get() && emitter != null) {
+                    try {
+                        AutoAgentExecuteResultEntity endResult = 
+                            AutoAgentExecuteResultEntity.createStreamEnd(step, prefixType, sessionId);
+                        String sseData = "data: " + JSON.toJSONString(endResult) + "\n\n";
+                        emitter.send(sseData);
+                    } catch (IOException e) {
+                        log.error("发送流结束信号失败: {}", e.getMessage());
+                    }
+                }
+            })
+            .blockLast();
+        
+        return fullResponse.toString();
     }
 
 }

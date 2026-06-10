@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="site.kuril.infrastructure.dao.IAiConversationDao">
+
+    <resultMap id="AiConversationMap" type="site.kuril.infrastructure.dao.po.AiConversation">
+        <id column="id" property="id"/>
+        <result column="conversation_id" property="conversationId"/>
+        <result column="title" property="title"/>
+        <result column="message_count" property="messageCount"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="site.kuril.infrastructure.dao.po.AiConversation" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO ai_conversation (
+            conversation_id, title, message_count, create_time, update_time
+        ) VALUES (
+            #{conversationId}, #{title}, #{messageCount}, #{createTime}, #{updateTime}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="site.kuril.infrastructure.dao.po.AiConversation">
+        UPDATE ai_conversation SET
+            title = #{title},
+            message_count = #{messageCount},
+            update_time = #{updateTime}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteByConversationId" parameterType="java.lang.String">
+        DELETE FROM ai_conversation WHERE conversation_id = #{conversationId}
+    </delete>
+
+    <delete id="deleteAll">
+        DELETE FROM ai_conversation
+    </delete>
+
+    <select id="queryByConversationId" parameterType="java.lang.String" resultMap="AiConversationMap">
+        SELECT id, conversation_id, title, message_count, create_time, update_time
+        FROM ai_conversation
+        WHERE conversation_id = #{conversationId}
+    </select>
+
+    <select id="queryAll" resultMap="AiConversationMap">
+        SELECT id, conversation_id, title, message_count, create_time, update_time
+        FROM ai_conversation
+        ORDER BY update_time DESC
+    </select>
+
+</mapper>

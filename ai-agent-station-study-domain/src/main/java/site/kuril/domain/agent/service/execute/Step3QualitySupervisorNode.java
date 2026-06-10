@@ -3,6 +3,7 @@ package site.kuril.domain.agent.service.execute;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import reactor.core.publisher.Flux;
 import site.kuril.domain.agent.model.entity.AutoAgentExecuteResultEntity;
 import org.springframework.stereotype.Service;
 import site.kuril.domain.agent.model.entity.ExecuteCommandEntity;
@@ -45,9 +46,9 @@ public class Step3QualitySupervisorNode extends AbstractExecuteSupport {
 
         ChatClient chatClient = getChatClientByClientId(supervisorConfig.getClientId());
 
-        // 执行质量监督
-        log.info("🔍 开始质量监督检查...");
-        String supervisionResult = chatClient
+        // 流式执行质量监督
+        log.info("🔍 开始质量监督检查（流式输出）...");
+        Flux<String> flux = chatClient
                 .prompt(supervisionPrompt)
                 .options(OpenAiChatOptions.builder()
                         .model("gpt-4o")
@@ -57,11 +58,11 @@ public class Step3QualitySupervisorNode extends AbstractExecuteSupport {
                 .advisors(a -> a
                         .param("chat_memory_conversation_id", requestParameter.getSessionId())
                         .param("chat_memory_response_size", 1024))
-                .call().content();
+                .stream().content();
 
-        // 解析监督结果并发送SSE
-        parseSupervisionResult(dynamicContext, supervisionResult, requestParameter.getSessionId());
-        
+        int step = dynamicContext.getStep();
+        String supervisionResult = streamAndCollect(flux, "supervision", dynamicContext, step, requestParameter.getSessionId());
+
         // 将监督结果保存到动态上下文中
         dynamicContext.setValue("supervisionResult", supervisionResult);
         
@@ -119,76 +120,6 @@ public class Step3QualitySupervisorNode extends AbstractExecuteSupport {
                 """, requestParameter.getMessage(), executionResult);
     }
     
-    /**
-     * 解析监督结果
-     */
-    private void parseSupervisionResult(DefaultAutoAgentExecuteStrategyFactory.DynamicContext dynamicContext, 
-                                      String supervisionResult, String sessionId) {
-        int step = dynamicContext.getStep();
-        log.info("\n🔍 === 第 {} 步监督结果 ===", step);
-        log.info("{}", supervisionResult);
-        
-        // 先发送完整的监督结果
-        sendSupervisionSubResult(dynamicContext, "assessment", supervisionResult, sessionId);
-        
-        // 简化版本解析 - 确保所有内容都能发送
-        String[] lines = supervisionResult.split("\n");
-        for (String line : lines) {
-            line = line.trim();
-            if (line.isEmpty()) continue;
-            
-            // 检查质量评分
-            if (line.contains("质量评分:") || line.contains("评分:")) {
-                String score = extractAfterColon(line);
-                log.info("\n📊 质量评分: {}", score);
-                sendSupervisionSubResult(dynamicContext, "score", "质量评分: " + score, sessionId);
-            }
-            
-            // 检查通过状态
-            if (line.contains("是否通过:") || line.contains("通过:")) {
-                String status = extractAfterColon(line);
-                switch (status.toUpperCase()) {
-                    case "PASS":
-                        log.info("\n✅ 检查结果: 通过");
-                        break;
-                    case "FAIL":
-                        log.info("\n❌ 检查结果: 未通过");
-                        break;
-                    case "OPTIMIZE":
-                        log.info("\n🔧 检查结果: 需要优化");
-                        break;
-                    default:
-                        log.info("\n❓ 检查结果: {}", status);
-                        break;
-                }
-                sendSupervisionSubResult(dynamicContext, "pass", "检查结果: " + status, sessionId);
-            }
-        }
-    }
-    
-    /**
-     * 提取冒号后的内容
-     */
-    private String extractAfterColon(String line) {
-        int colonIndex = line.indexOf(":");
-        if (colonIndex != -1 && colonIndex < line.length() - 1) {
-            return line.substring(colonIndex + 1).trim();
-        }
-        return line;
-    }
-    
-    /**
-     * 发送监督阶段细分结果到流式输出
-     */
-    private void sendSupervisionSubResult(DefaultAutoAgentExecuteStrategyFactory.DynamicContext dynamicContext, 
-                                        String subType, String content, String sessionId) {
-        if (!content.trim().isEmpty()) {
-            AutoAgentExecuteResultEntity result = AutoAgentExecuteResultEntity.createSupervisionSubResult(
-                    dynamicContext.getStep(), subType, content.trim(), sessionId);
-            sendSseResult(dynamicContext, result);
-        }
-    }
-
     /**
      * 处理监督决策
      */
