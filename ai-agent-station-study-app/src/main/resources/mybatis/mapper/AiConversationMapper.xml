@@ -4,6 +4,7 @@
 
     <resultMap id="AiConversationMap" type="site.kuril.infrastructure.dao.po.AiConversation">
         <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
         <result column="conversation_id" property="conversationId"/>
         <result column="title" property="title"/>
         <result column="message_count" property="messageCount"/>
@@ -13,9 +14,9 @@
 
     <insert id="insert" parameterType="site.kuril.infrastructure.dao.po.AiConversation" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_conversation (
-            conversation_id, title, message_count, create_time, update_time
+            user_id, conversation_id, title, message_count, create_time, update_time
         ) VALUES (
-            #{conversationId}, #{title}, #{messageCount}, #{createTime}, #{updateTime}
+            #{userId}, #{conversationId}, #{title}, #{messageCount}, #{createTime}, #{updateTime}
         )
     </insert>
 
@@ -36,15 +37,26 @@
     </delete>
 
     <select id="queryByConversationId" parameterType="java.lang.String" resultMap="AiConversationMap">
-        SELECT id, conversation_id, title, message_count, create_time, update_time
+        SELECT id, user_id, conversation_id, title, message_count, create_time, update_time
         FROM ai_conversation
         WHERE conversation_id = #{conversationId}
     </select>
 
     <select id="queryAll" resultMap="AiConversationMap">
-        SELECT id, conversation_id, title, message_count, create_time, update_time
+        SELECT id, user_id, conversation_id, title, message_count, create_time, update_time
         FROM ai_conversation
         ORDER BY update_time DESC
     </select>
+
+    <select id="queryByUserId" resultMap="AiConversationMap">
+        SELECT id, user_id, conversation_id, title, message_count, create_time, update_time
+        FROM ai_conversation
+        WHERE user_id = #{userId}
+        ORDER BY update_time DESC
+    </select>
+
+    <delete id="deleteByUserId" parameterType="java.lang.Long">
+        DELETE FROM ai_conversation WHERE user_id = #{userId}
+    </delete>
 
 </mapper>

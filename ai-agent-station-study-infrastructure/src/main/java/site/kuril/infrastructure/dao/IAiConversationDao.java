@@ -1,6 +1,7 @@
 package site.kuril.infrastructure.dao;
 
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import site.kuril.infrastructure.dao.po.AiConversation;
 
 import java.util.List;
@@ -19,4 +20,8 @@ public interface IAiConversationDao {
     AiConversation queryByConversationId(String conversationId);
 
     List<AiConversation> queryAll();
+
+    List<AiConversation> queryByUserId(@Param("userId") Long userId);
+
+    int deleteByUserId(@Param("userId") Long userId);
 }

@@ -19,6 +19,11 @@ public class AiConversation {
     private Long id;
 
     /**
+     * 用户ID
+     */
+    private Long userId;
+
+    /**
      * 对话ID（sessionId）
      */
     private String conversationId;

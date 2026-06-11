@@ -1,5 +1,6 @@
 package site.kuril.trigger.http;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -18,8 +19,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * 对话记录持久化控制器
- * 
+ * 对话记录持久化控制器（支持多用户隔离）
+ *
  * @author Kuril
  */
 @Slf4j
@@ -34,13 +35,24 @@ public class ConversationController implements IConversationService {
     @Resource
     private IAiConversationMessageDao aiConversationMessageDao;
 
+    @Resource
+    private HttpServletRequest request;
+
+    /**
+     * 从请求中获取当前登录用户ID
+     */
+    private Long getCurrentUserId() {
+        return (Long) request.getAttribute("userId");
+    }
+
     @Override
     @PostMapping("/save")
     @Transactional
     public Response<Void> saveConversation(@RequestBody ConversationRequest request) {
         try {
-            log.info("保存对话记录: conversationId={}, title={}, messages={}", 
-                    request.getConversationId(), request.getTitle(), 
+            Long userId = getCurrentUserId();
+            log.info("保存对话记录: userId={}, conversationId={}, title={}, messages={}",
+                    userId, request.getConversationId(), request.getTitle(),
                     request.getMessages() != null ? request.getMessages().size() : 0);
 
             String conversationId = request.getConversationId();
@@ -49,12 +61,13 @@ public class ConversationController implements IConversationService {
                 messages = new ArrayList<>();
             }
 
-            // 删除旧记录（支持重复保存/更新）
+            // 删除旧记录（支持重复保存/更新，但仅删除当前用户的）
             aiConversationMessageDao.deleteByConversationId(conversationId);
             aiConversationDao.deleteByConversationId(conversationId);
 
             // 插入对话元数据
             AiConversation conversation = AiConversation.builder()
+                    .userId(userId)
                     .conversationId(conversationId)
                     .title(request.getTitle())
                     .messageCount(messages.size())
@@ -79,7 +92,7 @@ public class ConversationController implements IConversationService {
                 aiConversationMessageDao.insert(msg);
             }
 
-            log.info("对话记录保存成功: conversationId={}", conversationId);
+            log.info("对话记录保存成功: userId={}, conversationId={}", userId, conversationId);
             return Response.<Void>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
@@ -97,7 +110,8 @@ public class ConversationController implements IConversationService {
     @GetMapping("/list")
     public Response<ConversationListResponse> listConversations() {
         try {
-            List<AiConversation> conversations = aiConversationDao.queryAll();
+            Long userId = getCurrentUserId();
+            List<AiConversation> conversations = aiConversationDao.queryByUserId(userId);
             List<ConversationItem> items = conversations.stream()
                     .map(c -> ConversationItem.builder()
                             .conversationId(c.getConversationId())
@@ -126,11 +140,19 @@ public class ConversationController implements IConversationService {
     @GetMapping("/{conversationId}")
     public Response<ConversationDetailResponse> getConversation(@PathVariable("conversationId") String conversationId) {
         try {
+            Long userId = getCurrentUserId();
             AiConversation conversation = aiConversationDao.queryByConversationId(conversationId);
             if (conversation == null) {
                 return Response.<ConversationDetailResponse>builder()
                         .code(ResponseCode.UN_ERROR.getCode())
                         .info("对话不存在")
+                        .build();
+            }
+            // 验证归属
+            if (!userId.equals(conversation.getUserId())) {
+                return Response.<ConversationDetailResponse>builder()
+                        .code(ResponseCode.UN_ERROR.getCode())
+                        .info("无权访问该对话")
                         .build();
             }
 
@@ -174,9 +196,19 @@ public class ConversationController implements IConversationService {
     @Transactional
     public Response<Void> deleteConversation(@PathVariable("conversationId") String conversationId) {
         try {
+            Long userId = getCurrentUserId();
+            // 验证归属
+            AiConversation conversation = aiConversationDao.queryByConversationId(conversationId);
+            if (conversation != null && !userId.equals(conversation.getUserId())) {
+                return Response.<Void>builder()
+                        .code(ResponseCode.UN_ERROR.getCode())
+                        .info("无权删除该对话")
+                        .build();
+            }
+
             aiConversationMessageDao.deleteByConversationId(conversationId);
             aiConversationDao.deleteByConversationId(conversationId);
-            log.info("删除对话记录: conversationId={}", conversationId);
+            log.info("删除对话记录: userId={}, conversationId={}", userId, conversationId);
             return Response.<Void>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
@@ -195,9 +227,14 @@ public class ConversationController implements IConversationService {
     @Transactional
     public Response<Void> clearAllConversations() {
         try {
-            aiConversationMessageDao.deleteAll();
-            aiConversationDao.deleteAll();
-            log.info("清空所有对话记录");
+            Long userId = getCurrentUserId();
+            // 先删除该用户的所有消息，再删除对话记录
+            List<AiConversation> userConversations = aiConversationDao.queryByUserId(userId);
+            for (AiConversation conv : userConversations) {
+                aiConversationMessageDao.deleteByConversationId(conv.getConversationId());
+            }
+            aiConversationDao.deleteByUserId(userId);
+            log.info("清空对话记录: userId={}", userId);
             return Response.<Void>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())

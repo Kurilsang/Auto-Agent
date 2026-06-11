@@ -402,14 +402,195 @@
             color: #4f46e5;
         }
 
+        /* ===== 登录/注册页面样式 ===== */
+        #authOverlay {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+
+        .auth-card {
+            background: rgba(255, 255, 255, 0.97);
+            border-radius: 16px;
+            padding: 40px;
+            width: 400px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(20px);
+        }
+
+        .auth-card h2 {
+            text-align: center;
+            margin-bottom: 8px;
+            color: #1f2937;
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .auth-card .subtitle {
+            text-align: center;
+            color: #9ca3af;
+            font-size: 13px;
+            margin-bottom: 28px;
+        }
+
+        .auth-card .form-group {
+            margin-bottom: 18px;
+        }
+
+        .auth-card .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #374151;
+        }
+
+        .auth-card .form-group input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.2s;
+            box-sizing: border-box;
+            background: #f9fafb;
+        }
+
+        .auth-card .form-group input:focus {
+            outline: none;
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+            background: white;
+        }
+
+        .auth-card .auth-btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 6px;
+        }
+
+        .auth-card .auth-btn-primary {
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            color: white;
+        }
+
+        .auth-card .auth-btn-primary:hover {
+            background: linear-gradient(135deg, #4338ca, #6d28d9);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
+        }
+
+        .auth-card .auth-switch {
+            text-align: center;
+            margin-top: 16px;
+            font-size: 13px;
+            color: #6b7280;
+        }
+
+        .auth-card .auth-switch a {
+            color: #4f46e5;
+            cursor: pointer;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .auth-card .auth-switch a:hover {
+            text-decoration: underline;
+        }
+
+        .auth-card .auth-error {
+            background: #fef2f2;
+            color: #dc2626;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            display: none;
+        }
+
+        /* 用户信息栏 */
+        #userBar {
+            display: none;
+        }
+
+        #userBar.visible {
+            display: flex;
+        }
+
+        .btn-logout {
+            padding: 4px 12px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid #e5e7eb;
+            font-size: 12px;
+            color: #6b7280;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-logout:hover {
+            background: #fef2f2;
+            color: #dc2626;
+            border-color: #fecaca;
+        }
+
 
     </style>
 </head>
 <body class="h-screen">
+
+<!-- ===== 登录/注册遮罩层 ===== -->
+<div id="authOverlay">
+    <div class="auth-card">
+        <h2 id="authTitle">登录</h2>
+        <p class="subtitle" id="authSubtitle">AI Auto Agent - 智能对话助手</p>
+        <div class="auth-error" id="authError"></div>
+        <div class="form-group">
+            <label>用户名</label>
+            <input type="text" id="authUsername" placeholder="请输入用户名" autocomplete="username">
+        </div>
+        <div class="form-group">
+            <label>密码</label>
+            <input type="password" id="authPassword" placeholder="请输入密码" autocomplete="current-password">
+        </div>
+        <div class="form-group" id="confirmPasswordGroup" style="display:none;">
+            <label>确认密码</label>
+            <input type="password" id="authConfirmPassword" placeholder="请再次输入密码" autocomplete="new-password">
+        </div>
+        <button class="auth-btn auth-btn-primary" id="authSubmitBtn" onclick="handleAuthSubmit()">登录</button>
+        <div class="auth-switch">
+            <span id="authSwitchText">还没有账号？</span>
+            <a id="authSwitchLink" onclick="toggleAuthMode()">立即注册</a>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 主应用内容（初始隐藏） ===== -->
+<div id="mainApp" style="display:none;" class="h-screen">
+
 <div class="h-screen flex overflow-hidden p-4 gap-4">
     <!-- 左侧控制面板 -->
     <aside class="w-80 sidebar rounded-xl overflow-y-auto custom-scrollbar">
         <div class="p-4">
+            <!-- 用户信息栏 -->
+            <div id="userBar" class="visible flex items-center justify-between mb-4 p-2 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg">
+                <span class="text-sm font-medium text-gray-700">
+                    <span class="text-indigo-600">👤</span>
+                    <span id="displayUsername" class="ml-1"></span>
+                </span>
+                <button class="btn-logout" onclick="handleLogout()">退出</button>
+            </div>
+
             <!-- 对话管理 -->
             <div class="mb-5">
                 <h2 class="font-bold mb-3 text-lg text-gray-900 flex items-center gap-2">
@@ -540,13 +721,163 @@
                 </div>
             </div>
         </div>
-    </div>
 </div>
+</div>
+<!-- end mainApp -->
 
 <script>
     // ==================== 后端 API 地址 ====================
     const API_BASE = 'http://localhost:8091';
     const CONVERSATION_API = API_BASE + '/api/v1/conversation';
+    const AUTH_API = API_BASE + '/api/v1/auth';
+
+    // ==================== 认证管理 ====================
+    let isLoginMode = true;  // true=登录, false=注册
+
+    function getToken() {
+        return localStorage.getItem('auth_token');
+    }
+
+    function getStoredUsername() {
+        return localStorage.getItem('auth_username');
+    }
+
+    function setAuthData(token, username, userId) {
+        localStorage.setItem('auth_token', token);
+        localStorage.setItem('auth_username', username);
+        localStorage.setItem('auth_userId', userId);
+    }
+
+    function clearAuthData() {
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('auth_username');
+        localStorage.removeItem('auth_userId');
+    }
+
+    function isAuthenticated() {
+        return !!getToken();
+    }
+
+    function getAuthHeaders() {
+        var token = getToken();
+        if (!token) return {};
+        return { 'Authorization': 'Bearer ' + token };
+    }
+
+    // 切换登录/注册模式
+    function toggleAuthMode() {
+        isLoginMode = !isLoginMode;
+        if (isLoginMode) {
+            document.getElementById('authTitle').textContent = '登录';
+            document.getElementById('authSwitchText').textContent = '还没有账号？';
+            document.getElementById('authSwitchLink').textContent = '立即注册';
+            document.getElementById('authSubmitBtn').textContent = '登录';
+            document.getElementById('confirmPasswordGroup').style.display = 'none';
+        } else {
+            document.getElementById('authTitle').textContent = '注册';
+            document.getElementById('authSwitchText').textContent = '已有账号？';
+            document.getElementById('authSwitchLink').textContent = '返回登录';
+            document.getElementById('authSubmitBtn').textContent = '注册';
+            document.getElementById('confirmPasswordGroup').style.display = 'block';
+        }
+        document.getElementById('authError').style.display = 'none';
+    }
+
+    // 显示认证错误
+    function showAuthError(msg) {
+        var el = document.getElementById('authError');
+        el.textContent = msg;
+        el.style.display = 'block';
+    }
+
+    // 处理登录/注册提交
+    function handleAuthSubmit() {
+        var username = document.getElementById('authUsername').value.trim();
+        var password = document.getElementById('authPassword').value;
+
+        if (!username) { showAuthError('请输入用户名'); return; }
+        if (!password || password.length < 6) { showAuthError('密码至少6位'); return; }
+
+        if (!isLoginMode) {
+            var confirmPwd = document.getElementById('authConfirmPassword').value;
+            if (password !== confirmPwd) { showAuthError('两次密码输入不一致'); return; }
+        }
+
+        var url = isLoginMode ? AUTH_API + '/login' : AUTH_API + '/register';
+        var body = JSON.stringify({ username: username, password: password });
+
+        document.getElementById('authSubmitBtn').disabled = true;
+        document.getElementById('authSubmitBtn').textContent = '处理中...';
+
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: body
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(result) {
+            document.getElementById('authSubmitBtn').disabled = false;
+            document.getElementById('authSubmitBtn').textContent = isLoginMode ? '登录' : '注册';
+
+            if (result.code === '0000' && result.data) {
+                setAuthData(result.data.token, result.data.username, result.data.userId);
+                showMainApp(result.data.username);
+            } else {
+                showAuthError(result.info || '操作失败');
+            }
+        })
+        .catch(function(err) {
+            document.getElementById('authSubmitBtn').disabled = false;
+            document.getElementById('authSubmitBtn').textContent = isLoginMode ? '登录' : '注册';
+            showAuthError('网络错误: ' + err.message);
+        });
+    }
+
+    // 登录成功后显示主应用
+    function showMainApp(username) {
+        document.getElementById('authOverlay').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        document.getElementById('displayUsername').textContent = username;
+        document.getElementById('messageInput').focus();
+        loadConversationList();
+    }
+
+    // 退出登录
+    function handleLogout() {
+        clearAuthData();
+        document.getElementById('authOverlay').style.display = 'flex';
+        document.getElementById('mainApp').style.display = 'none';
+        document.getElementById('authUsername').value = '';
+        document.getElementById('authPassword').value = '';
+        document.getElementById('authError').style.display = 'none';
+        if (!isLoginMode) toggleAuthMode();
+    }
+
+    // 监听回车键提交登录/注册
+    document.addEventListener('keydown', function(e) {
+        var overlay = document.getElementById('authOverlay');
+        if (overlay.style.display !== 'none' && e.key === 'Enter') {
+            e.preventDefault();
+            handleAuthSubmit();
+        }
+    });
+
+    // 带认证的 fetch 封装（自动处理 401）
+    function apiFetch(url, options) {
+        options = options || {};
+        options.headers = options.headers || {};
+        // 自动附加 Authorization（排除登录/注册接口）
+        if (!url.includes('/api/v1/auth/')) {
+            options.headers['Authorization'] = 'Bearer ' + getToken();
+        }
+        return fetch(url, options).then(function(res) {
+            if (res.status === 401) {
+                handleLogout();
+                throw new Error('登录已过期，请重新登录');
+            }
+            return res;
+        });
+    }
 
     // 生成唯一的会话ID
     function generateSessionId() {
@@ -833,7 +1164,8 @@
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Accept': 'text/event-stream'
+                'Accept': 'text/event-stream',
+                'Authorization': 'Bearer ' + getToken()
             },
             body: JSON.stringify(requestData)
         })
@@ -1139,7 +1471,10 @@
 
         fetch(CONVERSATION_API + '/save', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + getToken()
+            },
             body: JSON.stringify(data)
         })
         .then(function(res) { return res.json(); })
@@ -1156,7 +1491,9 @@
 
     // 加载对话列表
     function loadConversationList() {
-        fetch(CONVERSATION_API + '/list')
+        fetch(CONVERSATION_API + '/list', {
+            headers: { 'Authorization': 'Bearer ' + getToken() }
+        })
             .then(function(res) { return res.json(); })
             .then(function(result) {
                 if (result.code === '0000' && result.data) {
@@ -1245,7 +1582,10 @@
 
         fetch(CONVERSATION_API + '/save', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + getToken()
+            },
             body: JSON.stringify(data)
         })
         .then(function(res) { return res.json(); })
@@ -1345,7 +1685,8 @@
         if (!confirm('确定要删除这个对话记录吗？')) return;
 
         fetch(CONVERSATION_API + '/' + encodeURIComponent(conversationId), {
-            method: 'DELETE'
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + getToken() }
         })
         .then(function(res) { return res.json(); })
         .then(function(result) {
@@ -1387,7 +1728,10 @@
     function clearAllChats() {
         if (!confirm('确定要清空所有对话记录吗？此操作不可恢复。')) return;
 
-        fetch(CONVERSATION_API + '/clear', { method: 'DELETE' })
+        fetch(CONVERSATION_API + '/clear', {
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + getToken() }
+        })
             .then(function(res) { return res.json(); })
             .then(function() {
                 createNewChatInternal();
@@ -1419,8 +1763,14 @@
     document.getElementById('clearAllChatsBtn').addEventListener('click', clearAllChats);
 
     window.addEventListener('load', function() {
-        document.getElementById('messageInput').focus();
-        loadConversationList();
+        // 检查是否已登录
+        if (isAuthenticated()) {
+            showMainApp(getStoredUsername());
+        } else {
+            document.getElementById('authOverlay').style.display = 'flex';
+            document.getElementById('mainApp').style.display = 'none';
+            document.getElementById('authUsername').focus();
+        }
     });
 </script>
 </body>
