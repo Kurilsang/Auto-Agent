@@ -82,6 +82,16 @@ public class DefaultAutoAgentExecuteStrategyFactory {
         private boolean completed = false;
 
         /**
+         * 上一轮执行结果（用于检测循环重复）
+         */
+        private String previousRoundExecutionResult;
+
+        /**
+         * 连续重复次数（用于检测死循环）
+         */
+        private int consecutiveRepeatCount = 0;
+
+        /**
          * 存储键值对数据
          */
         public void setValue(String key, Object value) {
@@ -114,6 +124,8 @@ public class DefaultAutoAgentExecuteStrategyFactory {
             step = 1;
             maxStep = 0;
             completed = false;
+            previousRoundExecutionResult = null;
+            consecutiveRepeatCount = 0;
         }
 
         /**

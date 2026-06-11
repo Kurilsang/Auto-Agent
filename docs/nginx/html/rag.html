@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG 知识库管理</title>
+    <link rel="stylesheet" href="css/css2.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            min-height: 100vh;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(255,255,255,0.1); border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: linear-gradient(135deg,#667eea,#764ba2); border-radius: 3px; }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+        /* Header */
+        .header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 16px 24px;
+            background: rgba(255,255,255,0.95); border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.1); margin-bottom: 20px;
+        }
+        .header h1 { font-size: 20px; color: #1f2937; display: flex; align-items: center; gap: 8px; }
+        .back-btn {
+            padding: 8px 16px; border-radius: 8px; border: 1px solid #d1d5db;
+            background: white; color: #374151; cursor: pointer; font-size: 13px;
+            transition: all 0.2s; text-decoration: none; display: flex; align-items: center; gap: 6px;
+        }
+        .back-btn:hover { background: #f3f4f6; border-color: #9ca3af; }
+
+        /* Card */
+        .card {
+            background: rgba(255,255,255,0.95); border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.1); padding: 24px; margin-bottom: 20px;
+        }
+        .card-title {
+            font-size: 16px; font-weight: 700; color: #1f2937;
+            margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+        }
+        .card-title .icon { font-size: 18px; }
+
+        /* Buttons */
+        .btn {
+            padding: 8px 18px; border-radius: 8px; font-weight: 600; font-size: 13px;
+            cursor: pointer; border: none; transition: all 0.2s; display: inline-flex;
+            align-items: center; gap: 6px;
+        }
+        .btn-primary { background: linear-gradient(135deg,#4f46e5,#7c3aed); color: white; }
+        .btn-primary:hover { background: linear-gradient(135deg,#4338ca,#6d28d9); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(79,70,229,0.4); }
+        .btn-success { background: linear-gradient(135deg,#059669,#10b981); color: white; }
+        .btn-success:hover { background: linear-gradient(135deg,#047857,#059669); transform: translateY(-1px); }
+        .btn-danger { background: #ef4444; color: white; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-outline { background: white; color: #4f46e5; border: 1px solid #c7d2fe; }
+        .btn-outline:hover { background: #eef2ff; }
+        .btn-sm { padding: 4px 10px; font-size: 11px; border-radius: 6px; }
+        .btn-xs { padding: 2px 8px; font-size: 10px; border-radius: 4px; }
+
+        /* Form */
+        .form-row { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+        .form-group { display: flex; flex-direction: column; gap: 4px; }
+        .form-group label { font-size: 12px; font-weight: 600; color: #374151; }
+        .form-group input, .form-group textarea, .form-group select {
+            padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px;
+            transition: all 0.2s; background: #f9fafb; font-family: inherit;
+        }
+        .form-group input:focus, .form-group textarea:focus, .form-group select:focus {
+            outline: none; border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+            background: white;
+        }
+        .form-group textarea { resize: vertical; min-height: 60px; }
+
+        /* Upload Zone */
+        .upload-zone {
+            border: 2px dashed #c7d2fe; border-radius: 12px; padding: 40px 20px;
+            text-align: center; cursor: pointer; transition: all 0.2s;
+            background: #fafafe; margin-bottom: 12px;
+        }
+        .upload-zone:hover, .upload-zone.drag-over { border-color: #4f46e5; background: #eef2ff; }
+        .upload-zone .upload-icon { font-size: 36px; margin-bottom: 8px; }
+        .upload-zone .upload-text { font-size: 14px; color: #6b7280; }
+        .upload-zone .upload-hint { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+        .file-list { margin-top: 8px; }
+        .file-item {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 6px 12px; background: #f0fdf4; border-radius: 6px;
+            font-size: 12px; color: #065f46; margin-bottom: 4px;
+        }
+        .file-item .remove-file { color: #dc2626; cursor: pointer; font-size: 14px; }
+
+        /* Toast */
+        .toast {
+            position: fixed; top: 20px; right: 20px; z-index: 9999;
+            padding: 12px 20px; border-radius: 8px; font-size: 13px; font-weight: 500;
+            color: white; box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+            animation: slideIn 0.3s ease-out; max-width: 400px;
+        }
+        .toast-success { background: #059669; }
+        .toast-error { background: #dc2626; }
+        .toast-info { background: #4f46e5; }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+
+        /* Tabs */
+        .tabs { display: flex; gap: 0; border-bottom: 2px solid #e5e7eb; margin-bottom: 16px; }
+        .tab {
+            padding: 10px 20px; font-size: 13px; font-weight: 600; cursor: pointer;
+            color: #6b7280; border-bottom: 2px solid transparent; margin-bottom: -2px;
+            transition: all 0.2s;
+        }
+        .tab:hover { color: #4f46e5; }
+        .tab.active { color: #4f46e5; border-bottom-color: #4f46e5; }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Table */
+        .table-container { overflow-x: auto; }
+        table {
+            width: 100%; border-collapse: collapse; font-size: 13px;
+        }
+        table th {
+            background: #f9fafb; padding: 10px 12px; text-align: left;
+            font-weight: 600; color: #374151; border-bottom: 2px solid #e5e7eb;
+            white-space: nowrap;
+        }
+        table td {
+            padding: 10px 12px; border-bottom: 1px solid #f3f4f6;
+            color: #4b5563; vertical-align: top;
+        }
+        table tbody tr:hover { background: #f9fafb; }
+        table tbody tr.selected { background: #eef2ff; }
+        .qa-cell { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        /* Badge */
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .badge-synced { background: #d1fae5; color: #065f46; }
+        .badge-unsynced { background: #fef3c7; color: #92400e; }
+        .badge-modified { background: #dbeafe; color: #1e40af; }
+        .badge-enabled { background: #d1fae5; color: #065f46; }
+        .badge-disabled { background: #fee2e2; color: #991b1b; }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .modal {
+            background: white; border-radius: 12px; padding: 24px; width: 580px;
+            max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+        }
+        .modal h3 { font-size: 16px; color: #1f2937; margin-bottom: 16px; }
+        .modal .form-group { margin-bottom: 14px; }
+        .modal .form-group textarea { min-height: 80px; }
+        .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+        /* Loading */
+        .loading-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.3); z-index: 1001;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .spinner {
+            width: 40px; height: 40px; border: 4px solid #e5e7eb;
+            border-top-color: #4f46e5; border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Stats */
+        .stats-row { display: flex; gap: 16px; margin-bottom: 16px; }
+        .stat-card {
+            flex: 1; padding: 14px 18px; background: #f9fafb; border-radius: 10px;
+            border: 1px solid #e5e7eb; display: flex; align-items: center; gap: 12px;
+        }
+        .stat-card .stat-value { font-size: 24px; font-weight: 700; color: #4f46e5; }
+        .stat-card .stat-label { font-size: 12px; color: #6b7280; }
+
+        /* Pagination */
+        .pagination { display: flex; justify-content: center; gap: 4px; margin-top: 16px; }
+        .pagination button {
+            padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 6px;
+            background: white; cursor: pointer; font-size: 12px; transition: all 0.2s;
+        }
+        .pagination button:hover { background: #f3f4f6; }
+        .pagination button.active { background: #4f46e5; color: white; border-color: #4f46e5; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- Header -->
+    <div class="header">
+        <h1>
+            <span>📚</span> RAG 知识库管理
+        </h1>
+        <a href="index.html" class="back-btn">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+            </svg>
+            返回对话
+        </a>
+    </div>
+
+    <!-- Tabs -->
+    <div class="card" style="padding-bottom:0;">
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('upload')">📄 文件上传</div>
+            <div class="tab" onclick="switchTab('qa')">💬 Q&A 知识管理</div>
+        </div>
+
+        <!-- ======================== Tab1: 文件上传 ======================== -->
+        <div id="tab-upload" class="tab-content active">
+            <div class="card" style="box-shadow:none;padding-left:0;padding-right:0;">
+                <div class="card-title"><span class="icon">📤</span> 上传文档到知识库</div>
+
+                <div class="form-row">
+                    <div class="form-group" style="flex:1;min-width:200px;">
+                        <label>知识库名称 *</label>
+                        <input type="text" id="uploadRagName" placeholder="例如：技术文档知识库">
+                    </div>
+                    <div class="form-group" style="flex:1;min-width:200px;">
+                        <label>知识标签 *</label>
+                        <input type="text" id="uploadKnowledgeTag" placeholder="例如：java,spring,ai">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group" style="flex:1;min-width:120px;">
+                        <label>切片大小</label>
+                        <input type="number" id="uploadChunkSize" value="800" placeholder="默认800">
+                    </div>
+                    <div class="form-group" style="flex:1;min-width:120px;">
+                        <label>切片重叠</label>
+                        <input type="number" id="uploadChunkOverlap" value="0" placeholder="默认0">
+                    </div>
+                    <div class="form-group" style="flex:1;min-width:120px;">
+                        <label>状态</label>
+                        <select id="uploadStatus">
+                            <option value="1">启用</option>
+                            <option value="0">禁用</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label>描述信息</label>
+                    <input type="text" id="uploadDescription" placeholder="知识库描述（可选）">
+                </div>
+
+                <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+                    <div class="upload-icon">📁</div>
+                    <div class="upload-text">点击选择文件或拖拽文件到此处</div>
+                    <div class="upload-hint">支持 PDF、Word、TXT、Markdown 等格式，单文件最大 50MB</div>
+                </div>
+                <input type="file" id="fileInput" style="display:none" accept=".pdf,.doc,.docx,.txt,.md,.csv" onchange="handleFileSelect(event)">
+                <div class="file-list" id="fileList"></div>
+
+                <div style="margin-top:12px;">
+                    <button class="btn btn-primary" onclick="uploadDocument()">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                        </svg>
+                        上传文档
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================== Tab2: Q&A 知识管理 ======================== -->
+        <div id="tab-qa" class="tab-content">
+            <div class="card" style="box-shadow:none;padding-left:0;padding-right:0;">
+                <div class="card-title"><span class="icon">💬</span> Q&A 知识条目管理</div>
+
+                <!-- Stats -->
+                <div class="stats-row" id="statsRow">
+                    <div class="stat-card">
+                        <div class="stat-value" id="statTotal">0</div>
+                        <div class="stat-label">总条目</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="statSynced">0</div>
+                        <div class="stat-label">已同步</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="statPending">0</div>
+                        <div class="stat-label">待同步</div>
+                    </div>
+                </div>
+
+                <!-- Toolbar -->
+                <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap;">
+                    <button class="btn btn-primary" onclick="openAddModal()">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        新增 Q&A
+                    </button>
+                    <button class="btn btn-success" onclick="syncToPgVector()">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        同步到 pgvector
+                    </button>
+                    <div class="form-group" style="margin-bottom:0;margin-left:auto;">
+                        <select id="filterRagId" onchange="loadQAList()" style="min-width:200px;">
+                            <option value="">全部知识库</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Table -->
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width:40px;">#</th>
+                                <th>问题</th>
+                                <th>答案</th>
+                                <th style="width:100px;">标签</th>
+                                <th style="width:60px;">状态</th>
+                                <th style="width:80px;">同步状态</th>
+                                <th style="width:120px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="qaTableBody">
+                            <tr>
+                                <td colspan="7" style="text-align:center;color:#9ca3af;padding:40px;">
+                                    暂无数据，点击"新增 Q&A"添加知识条目
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination -->
+                <div class="pagination" id="pagination"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================== Add/Edit Modal ======================== -->
+<div class="modal-overlay" id="editModal" style="display:none;">
+    <div class="modal">
+        <h3 id="modalTitle">新增 Q&A 知识条目</h3>
+        <input type="hidden" id="editKbId">
+        <div class="form-group">
+            <label>关联知识库ID</label>
+            <input type="text" id="editRagId" placeholder="可选，不填则属于全局知识库">
+        </div>
+        <div class="form-group">
+            <label>问题 *</label>
+            <textarea id="editQuestion" placeholder="输入问题" rows="3"></textarea>
+        </div>
+        <div class="form-group">
+            <label>答案 *</label>
+            <textarea id="editAnswer" placeholder="输入答案" rows="4"></textarea>
+        </div>
+        <div class="form-group">
+            <label>标签</label>
+            <input type="text" id="editTags" placeholder="多个标签用逗号分隔，例如：java,spring">
+        </div>
+        <div class="form-group">
+            <label>状态</label>
+            <select id="editStatus">
+                <option value="1">启用</option>
+                <option value="0">禁用</option>
+            </select>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeModal()">取消</button>
+            <button class="btn btn-primary" id="modalSaveBtn" onclick="saveQA()">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- Loading -->
+<div class="loading-overlay" id="loadingOverlay" style="display:none;">
+    <div class="spinner"></div>
+</div>
+
+<script>
+    const API_BASE = 'http://localhost:8091';
+    const RAG_API = API_BASE + '/api/v1/rag';
+
+    let selectedFiles = [];
+    let qaData = [];
+    let currentPage = 1;
+    const PAGE_SIZE = 15;
+
+    // ==================== Utilities ====================
+    function showToast(msg, type) {
+        type = type || 'info';
+        var toast = document.createElement('div');
+        toast.className = 'toast toast-' + type;
+        toast.textContent = msg;
+        document.body.appendChild(toast);
+        setTimeout(function() {
+            toast.style.animation = 'fadeOut 0.3s ease-out forwards';
+            setTimeout(function() { toast.remove(); }, 300);
+        }, 3000);
+    }
+
+    function showLoading() { document.getElementById('loadingOverlay').style.display = 'flex'; }
+    function hideLoading() { document.getElementById('loadingOverlay').style.display = 'none'; }
+
+    function getToken() { return localStorage.getItem('auth_token'); }
+
+    function apiFetch(url, options) {
+        options = options || {};
+        options.headers = options.headers || {};
+        options.headers['Authorization'] = 'Bearer ' + getToken();
+        if (!options.headers['Content-Type'] && !(options.body instanceof FormData)) {
+            options.headers['Content-Type'] = 'application/json';
+        }
+        return fetch(url, options).then(function(res) {
+            if (res.status === 401) { window.location.href = 'index.html'; throw new Error('未登录'); }
+            return res.json();
+        });
+    }
+
+    // ==================== Tabs ====================
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+        document.querySelectorAll('.tab-content').forEach(function(tc) { tc.classList.remove('active'); });
+
+        var tabIndex = tabName === 'upload' ? 0 : 1;
+        document.querySelectorAll('.tab')[tabIndex].classList.add('active');
+        document.getElementById('tab-' + tabName).classList.add('active');
+
+        if (tabName === 'qa') { loadQAList(); loadRagFilter(); }
+    }
+
+    // ==================== File Upload ====================
+    function handleFileSelect(event) {
+        var files = event.target.files;
+        for (var i = 0; i < files.length; i++) {
+            if (!selectedFiles.some(function(f) { return f.name === files[i].name && f.size === files[i].size; })) {
+                selectedFiles.push(files[i]);
+            }
+        }
+        renderFileList();
+        event.target.value = '';
+    }
+
+    function renderFileList() {
+        var container = document.getElementById('fileList');
+        container.innerHTML = selectedFiles.map(function(f, idx) {
+            var sizeStr = f.size < 1024 * 1024 ? (f.size / 1024).toFixed(1) + ' KB' : (f.size / 1024 / 1024).toFixed(2) + ' MB';
+            return '<div class="file-item">'
+                + '<span>📎 ' + f.name + ' (' + sizeStr + ')</span>'
+                + '<span class="remove-file" onclick="removeFile(' + idx + ')">✕</span>'
+                + '</div>';
+        }).join('');
+    }
+
+    function removeFile(idx) {
+        selectedFiles.splice(idx, 1);
+        renderFileList();
+    }
+
+    function uploadDocument() {
+        if (selectedFiles.length === 0) { showToast('请先选择文件', 'error'); return; }
+
+        var ragName = document.getElementById('uploadRagName').value.trim();
+        var knowledgeTag = document.getElementById('uploadKnowledgeTag').value.trim();
+        if (!ragName) { showToast('请输入知识库名称', 'error'); return; }
+        if (!knowledgeTag) { showToast('请输入知识标签', 'error'); return; }
+
+        var uploadFile = selectedFiles[0]; // upload first file
+        var formData = new FormData();
+        formData.append('file', uploadFile);
+        formData.append('ragName', ragName);
+        formData.append('knowledgeTag', knowledgeTag);
+        formData.append('chunkSize', document.getElementById('uploadChunkSize').value || '800');
+        formData.append('chunkOverlap', document.getElementById('uploadChunkOverlap').value || '0');
+        formData.append('status', document.getElementById('uploadStatus').value || '1');
+        var desc = document.getElementById('uploadDescription').value.trim();
+        if (desc) formData.append('description', desc);
+
+        showLoading();
+        fetch(RAG_API + '/upload', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + getToken() },
+            body: formData
+        })
+        .then(function(res) {
+            if (res.status === 401) { window.location.href = 'index.html'; throw new Error('未登录'); }
+            return res.json();
+        })
+        .then(function(result) {
+            hideLoading();
+            if (result.success) {
+                showToast('上传成功！文档已处理（分片数：' + (result.chunkCount || 0) + '）', 'success');
+                selectedFiles = [];
+                renderFileList();
+                document.getElementById('uploadRagName').value = '';
+                document.getElementById('uploadKnowledgeTag').value = '';
+                document.getElementById('uploadDescription').value = '';
+            } else {
+                showToast(result.message || '上传失败', 'error');
+            }
+        })
+        .catch(function(err) {
+            hideLoading();
+            showToast('上传失败: ' + err.message, 'error');
+        });
+    }
+
+    // Drag & Drop
+    (function() {
+        var zone = document.getElementById('uploadZone');
+        zone.addEventListener('dragover', function(e) { e.preventDefault(); zone.classList.add('drag-over'); });
+        zone.addEventListener('dragleave', function() { zone.classList.remove('drag-over'); });
+        zone.addEventListener('drop', function(e) {
+            e.preventDefault();
+            zone.classList.remove('drag-over');
+            var files = e.dataTransfer.files;
+            if (files.length > 0) {
+                for (var i = 0; i < files.length; i++) {
+                    if (!selectedFiles.some(function(f) { return f.name === files[i].name && f.size === files[i].size; })) {
+                        selectedFiles.push(files[i]);
+                    }
+                }
+                renderFileList();
+            }
+        });
+    })();
+
+    // ==================== Q&A CRUD ====================
+    function loadRagFilter() {
+        // Populate ragId filter dropdown
+        // For simplicity, load all knowledge bases from existing RAG list
+        var selectEl = document.getElementById('filterRagId');
+        // maintain current value
+        var currentVal = selectEl.value;
+        selectEl.innerHTML = '<option value="">全部知识库</option>';
+        // We could query /api/v1/rag list if available, but for now keep simple
+        // Retain the current value
+        if (currentVal) {
+            selectEl.value = currentVal;
+            if (!selectEl.value) selectEl.value = '';
+        }
+    }
+
+    function loadQAList() {
+        var ragId = document.getElementById('filterRagId').value;
+        var url = RAG_API + '/knowledge/list';
+        if (ragId) url += '?ragId=' + encodeURIComponent(ragId);
+
+        showLoading();
+        apiFetch(url)
+            .then(function(result) {
+                hideLoading();
+                if (result.success && result.items) {
+                    qaData = result.items;
+                    renderTable();
+                    updateStats();
+                } else {
+                    qaData = [];
+                    renderTable();
+                    updateStats();
+                    if (result.message) showToast(result.message, 'error');
+                }
+            })
+            .catch(function(err) {
+                hideLoading();
+                showToast('加载失败: ' + err.message, 'error');
+            });
+    }
+
+    function updateStats() {
+        var total = qaData.length;
+        var synced = qaData.filter(function(item) { return item.syncStatus === 1; }).length;
+        var pending = total - synced;
+        document.getElementById('statTotal').textContent = total;
+        document.getElementById('statSynced').textContent = synced;
+        document.getElementById('statPending').textContent = pending;
+    }
+
+    function getSyncBadge(status) {
+        if (status === 1) return '<span class="badge badge-synced">已同步</span>';
+        if (status === 2) return '<span class="badge badge-modified">已修改</span>';
+        return '<span class="badge badge-unsynced">未同步</span>';
+    }
+
+    function getStatusBadge(status) {
+        return status === 1 ? '<span class="badge badge-enabled">启用</span>' : '<span class="badge badge-disabled">禁用</span>';
+    }
+
+    function truncate(str, maxLen) {
+        if (!str) return '';
+        maxLen = maxLen || 50;
+        if (str.length <= maxLen) return str;
+        return '<span title="' + str.replace(/"/g, '&quot;') + '">' + str.substring(0, maxLen) + '...</span>';
+    }
+
+    function renderTable() {
+        var start = (currentPage - 1) * PAGE_SIZE;
+        var end = start + PAGE_SIZE;
+        var pageData = qaData.slice(start, end);
+
+        var tbody = document.getElementById('qaTableBody');
+        if (pageData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#9ca3af;padding:40px;">暂无数据，点击"新增 Q&A"添加知识条目</td></tr>';
+            document.getElementById('pagination').innerHTML = '';
+            return;
+        }
+
+        tbody.innerHTML = pageData.map(function(item, idx) {
+            return '<tr>'
+                + '<td>' + (start + idx + 1) + '</td>'
+                + '<td class="qa-cell" title="' + (item.question || '').replace(/"/g, '&quot;') + '">' + truncate(item.question, 60) + '</td>'
+                + '<td class="qa-cell" title="' + (item.answer || '').replace(/"/g, '&quot;') + '">' + truncate(item.answer, 80) + '</td>'
+                + '<td>' + truncate(item.tags, 20) + '</td>'
+                + '<td>' + getStatusBadge(item.status) + '</td>'
+                + '<td>' + getSyncBadge(item.syncStatus) + '</td>'
+                + '<td>'
+                + '<button class="btn btn-outline btn-xs" onclick="openEditModal(\'' + item.kbId + '\')" title="编辑">✏️</button> '
+                + '<button class="btn btn-danger btn-xs" onclick="deleteQA(\'' + item.kbId + '\')" title="删除">🗑️</button>'
+                + '</td>'
+                + '</tr>';
+        }).join('');
+
+        // Pagination
+        var totalPages = Math.ceil(qaData.length / PAGE_SIZE);
+        var pagDiv = document.getElementById('pagination');
+        if (totalPages <= 1) { pagDiv.innerHTML = ''; return; }
+        var html = '<button ' + (currentPage <= 1 ? 'disabled' : '') + ' onclick="goToPage(' + (currentPage - 1) + ')">‹</button>';
+        for (var p = 1; p <= totalPages; p++) {
+            html += '<button class="' + (p === currentPage ? 'active' : '') + '" onclick="goToPage(' + p + ')">' + p + '</button>';
+        }
+        html += '<button ' + (currentPage >= totalPages ? 'disabled' : '') + ' onclick="goToPage(' + (currentPage + 1) + ')">›</button>';
+        pagDiv.innerHTML = html;
+    }
+
+    function goToPage(page) {
+        currentPage = page;
+        renderTable();
+    }
+
+    // Modal
+    function openAddModal() {
+        document.getElementById('modalTitle').textContent = '新增 Q&A 知识条目';
+        document.getElementById('editKbId').value = '';
+        document.getElementById('editRagId').value = document.getElementById('filterRagId').value || '';
+        document.getElementById('editQuestion').value = '';
+        document.getElementById('editAnswer').value = '';
+        document.getElementById('editTags').value = '';
+        document.getElementById('editStatus').value = '1';
+        document.getElementById('modalSaveBtn').textContent = '新增';
+        document.getElementById('editModal').style.display = 'flex';
+    }
+
+    function openEditModal(kbId) {
+        var item = qaData.find(function(i) { return i.kbId === kbId; });
+        if (!item) { showToast('数据不存在', 'error'); return; }
+
+        document.getElementById('modalTitle').textContent = '编辑 Q&A 知识条目';
+        document.getElementById('editKbId').value = item.kbId;
+        document.getElementById('editRagId').value = item.ragId || '';
+        document.getElementById('editQuestion').value = item.question || '';
+        document.getElementById('editAnswer').value = item.answer || '';
+        document.getElementById('editTags').value = item.tags || '';
+        document.getElementById('editStatus').value = item.status || 1;
+        document.getElementById('modalSaveBtn').textContent = '保存';
+        document.getElementById('editModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+        document.getElementById('editModal').style.display = 'none';
+    }
+
+    document.getElementById('editModal').addEventListener('click', function(e) {
+        if (e.target === this) closeModal();
+    });
+
+    function saveQA() {
+        var kbId = document.getElementById('editKbId').value;
+        var question = document.getElementById('editQuestion').value.trim();
+        var answer = document.getElementById('editAnswer').value.trim();
+        if (!question) { showToast('问题不能为空', 'error'); return; }
+        if (!answer) { showToast('答案不能为空', 'error'); return; }
+
+        var body = {
+            kbId: kbId || null,
+            ragId: document.getElementById('editRagId').value.trim() || null,
+            question: question,
+            answer: answer,
+            tags: document.getElementById('editTags').value.trim() || null,
+            status: parseInt(document.getElementById('editStatus').value)
+        };
+
+        var isEdit = !!kbId;
+        var url = RAG_API + '/knowledge';
+        var method = isEdit ? 'PUT' : 'POST';
+
+        showLoading();
+        apiFetch(url, {
+            method: method,
+            body: JSON.stringify(body)
+        })
+        .then(function(result) {
+            hideLoading();
+            if (result.success) {
+                showToast(isEdit ? '编辑成功' : '新增成功', 'success');
+                closeModal();
+                loadQAList();
+            } else {
+                showToast(result.message || '操作失败', 'error');
+            }
+        })
+        .catch(function(err) {
+            hideLoading();
+            showToast('操作失败: ' + err.message, 'error');
+        });
+    }
+
+    function deleteQA(kbId) {
+        if (!confirm('确定要删除这条知识条目吗？')) return;
+
+        showLoading();
+        apiFetch(RAG_API + '/knowledge/' + encodeURIComponent(kbId), { method: 'DELETE' })
+            .then(function(result) {
+                hideLoading();
+                if (result.success) {
+                    showToast('删除成功', 'success');
+                    loadQAList();
+                } else {
+                    showToast(result.message || '删除失败', 'error');
+                }
+            })
+            .catch(function(err) {
+                hideLoading();
+                showToast('删除失败: ' + err.message, 'error');
+            });
+    }
+
+    // Sync to pgvector
+    function syncToPgVector() {
+        if (!confirm('确认将当前知识库的 Q&A 条目同步到 pgvector 向量数据库吗？')) return;
+
+        var ragId = document.getElementById('filterRagId').value;
+        var formData = new FormData();
+        if (ragId) formData.append('ragId', ragId);
+
+        showLoading();
+        fetch(RAG_API + '/knowledge/sync' + (ragId ? '?ragId=' + encodeURIComponent(ragId) : ''), {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + getToken() }
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(result) {
+            hideLoading();
+            if (result.success) {
+                showToast(result.message, 'success');
+                loadQAList();
+            } else {
+                showToast(result.message || '同步失败', 'error');
+            }
+        })
+        .catch(function(err) {
+            hideLoading();
+            showToast('同步失败: ' + err.message, 'error');
+        });
+    }
+
+    // Init
+    window.addEventListener('load', function() {
+        if (!getToken()) { window.location.href = 'index.html'; return; }
+        loadQAList();
+        loadRagFilter();
+    });
+</script>
+</body>
+</html>

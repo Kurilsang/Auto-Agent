@@ -168,7 +168,28 @@ CREATE TABLE `ai_agent_flow_config` (
     UNIQUE KEY `uk_agent_client_seq` (`agent_id`,`client_id`,`sequence`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='智能体-客户端关联表';
 
--- 2.10 RAG订单表
+-- 2.10 知识库Q&A管理表
+DROP TABLE IF EXISTS `ai_knowledge_base`;
+CREATE TABLE `ai_knowledge_base` (
+    `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `kb_id` varchar(64) NOT NULL COMMENT '知识条目ID（UUID）',
+    `rag_id` varchar(64) DEFAULT NULL COMMENT '关联的知识库ID',
+    `user_id` bigint NOT NULL COMMENT '用户ID（实现用户隔离）',
+    `question` text NOT NULL COMMENT '问题',
+    `answer` text NOT NULL COMMENT '答案',
+    `tags` varchar(512) DEFAULT NULL COMMENT '标签（逗号分隔）',
+    `status` tinyint(1) DEFAULT '1' COMMENT '状态(0:禁用,1:启用)',
+    `sync_status` tinyint(1) DEFAULT '0' COMMENT '同步到pgvector状态(0:未同步,1:已同步,2:已修改待重新同步)',
+    `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_kb_id` (`kb_id`),
+    KEY `idx_user_id` (`user_id`),
+    KEY `idx_rag_id` (`rag_id`),
+    KEY `idx_sync_status` (`sync_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库Q&A管理表';
+
+-- 2.11 RAG订单表
 DROP TABLE IF EXISTS `ai_client_rag_order`;
 CREATE TABLE `ai_client_rag_order` (
     `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -380,24 +401,27 @@ INSERT INTO `ai_client_config` (`source_type`, `source_id`, `target_type`, `targ
 ('client', '3002', 'prompt', '4002', '{"primary":true}', 1, NOW(), NOW()),
 ('client', '3002', 'advisor', '6001', '{"order":1}', 1, NOW(), NOW()),
 
--- AutoAgent专用客户端配置 (3101-3103)
+-- AutoAgent专用客户端配置 (3101-3104)
 ('client', '3101', 'api', '1001', '{"priority":1}', 1, NOW(), NOW()),
 ('client', '3101', 'model', '2001', '{"priority":1}', 1, NOW(), NOW()),
 ('client', '3101', 'prompt', '4101', '{"primary":true}', 1, NOW(), NOW()),
 ('client', '3101', 'advisor', '6001', '{"order":1}', 1, NOW(), NOW()),
+('client', '3101', 'advisor', '6002', '{"order":2}', 1, NOW(), NOW()),
 ('client', '3101', 'mcp', '5003', '{"order":1,"description":"文件操作工具"}', 1, NOW(), NOW()),
 
 ('client', '3102', 'api', '1001', '{"priority":1}', 1, NOW(), NOW()),
 ('client', '3102', 'model', '2001', '{"priority":1}', 1, NOW(), NOW()),
 ('client', '3102', 'prompt', '4102', '{"primary":true}', 1, NOW(), NOW()),
 ('client', '3102', 'advisor', '6001', '{"order":1}', 1, NOW(), NOW()),
+('client', '3102', 'advisor', '6002', '{"order":2}', 1, NOW(), NOW()),
 ('client', '3102', 'mcp', '5003', '{"order":1,"description":"文件操作工具"}', 1, NOW(), NOW()),
-('client', '3102', 'mcp', '5001', '{"order":2,"description":"CSDN文章发布工具"}', 1, NOW(), NOW()),
+('client', '3102', 'mcp', '5001', '{"order":3,"description":"CSDN文章发布工具"}', 1, NOW(), NOW()),
 
 ('client', '3103', 'api', '1001', '{"priority":1}', 1, NOW(), NOW()),
 ('client', '3103', 'model', '2001', '{"priority":1}', 1, NOW(), NOW()),
 ('client', '3103', 'prompt', '4103', '{"primary":true}', 1, NOW(), NOW()),
 ('client', '3103', 'advisor', '6001', '{"order":1}', 1, NOW(), NOW()),
+('client', '3103', 'advisor', '6002', '{"order":2}', 1, NOW(), NOW()),
 ('client', '3103', 'mcp', '5003', '{"order":1,"description":"文件操作工具"}', 1, NOW(), NOW()),
 
 -- 客户端3104的完整配置
@@ -405,6 +429,7 @@ INSERT INTO `ai_client_config` (`source_type`, `source_id`, `target_type`, `targ
 ('client', '3104', 'model', '2001', '{"priority":1}', 1, NOW(), NOW()),
 ('client', '3104', 'prompt', '4104', '{"primary":true}', 1, NOW(), NOW()),
 ('client', '3104', 'advisor', '6001', '{"order":1}', 1, NOW(), NOW()),
+('client', '3104', 'advisor', '6002', '{"order":2}', 1, NOW(), NOW()),
 
 -- 模型关联MCP工具 (确保模型2001关联到正确的MCP工具)
 ('model', '2001', 'mcp', '5003', '{"order":1,"description":"文件操作工具"}', 1, NOW(), NOW()),

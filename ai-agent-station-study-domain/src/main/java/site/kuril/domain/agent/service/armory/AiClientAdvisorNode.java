@@ -118,12 +118,49 @@ public class AiClientAdvisorNode extends AbstractArmorySupport {
         // 使用枚举策略创建顾问对象
         Object advisor = advisorTypeEnum.createAdvisor(aiClientAdvisorVO, vectorStore);
         
+        // 为 RAG Advisor 注入 ChatModel 以启用 LLM 二次相关性过滤
+        injectChatModelIfRagAdvisor(advisor);
+        
         log.info("成功创建顾问对象: advisorId={}, advisorType={}, advisorClass={}", 
                 aiClientAdvisorVO.getAdvisorId(), 
                 advisorType, 
                 advisor.getClass().getSimpleName());
         
         return advisor;
+    }
+
+    /**
+     * 为 RagAnswerAdvisor 注入 ChatModel，启用 LLM 二次相关性过滤
+     * 使用反射避免 domain 层对 app 层的直接依赖
+     */
+    private void injectChatModelIfRagAdvisor(Object advisor) {
+        // 通过类名判断是否为 RagAnswerAdvisor（避免直接 import app 层类）
+        if (!advisor.getClass().getName().contains("RagAnswerAdvisor")) {
+            return;
+        }
+        
+        try {
+            // 尝试获取 ChatModel bean
+            Object chatModel = applicationContext.getBean("openAiChatModel");
+            if (chatModel == null) {
+                // 尝试其他常见 bean 名称
+                try {
+                    chatModel = applicationContext.getBean("chatModel");
+                } catch (Exception ignored) {}
+            }
+            
+            if (chatModel != null) {
+                // 通过反射调用 setChatModel
+                advisor.getClass()
+                        .getMethod("setChatModel", org.springframework.ai.chat.model.ChatModel.class)
+                        .invoke(advisor, chatModel);
+                log.info("✅ 已为 RagAnswerAdvisor 注入 ChatModel，LLM 二次相关性过滤已启用");
+            } else {
+                log.warn("⚠️ 未找到 ChatModel bean，RAG 将使用关键词重叠过滤作为兜底");
+            }
+        } catch (Exception e) {
+            log.warn("⚠️ 注入 ChatModel 到 RagAnswerAdvisor 失败: {}，将使用关键词重叠过滤", e.getMessage());
+        }
     }
 
 } 

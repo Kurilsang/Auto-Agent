@@ -56,8 +56,9 @@ public class Step3QualitySupervisorNode extends AbstractExecuteSupport {
                         .temperature(0.2)
                         .build())
                 .advisors(a -> a
-                        .param("chat_memory_conversation_id", requestParameter.getSessionId())
-                        .param("chat_memory_response_size", 1024))
+                        .param("chat_memory_conversation_id", requestParameter.getSessionId() + "_supervisor")
+                        .param("chat_memory_response_size", 1024)
+                        .param("skip_rag", true))
                 .stream().content();
 
         int step = dynamicContext.getStep();
@@ -125,18 +126,45 @@ public class Step3QualitySupervisorNode extends AbstractExecuteSupport {
      */
     private void processSupervisionDecision(DefaultAutoAgentExecuteStrategyFactory.DynamicContext dynamicContext, 
                                           String supervisionResult) {
-        if (supervisionResult.contains("是否通过: FAIL")) {
-            log.info("❌ 质量检查未通过，需要重新执行");
-            dynamicContext.setCurrentTask("根据质量监督的建议重新执行任务");
-        } else if (supervisionResult.contains("是否通过: OPTIMIZE")) {
-            log.info("🔧 质量检查建议优化，继续改进");
-            dynamicContext.setCurrentTask("根据质量监督的建议优化执行结果");
-        } else if (supervisionResult.contains("是否通过: PASS")) {
-            log.info("✅ 质量检查通过，任务完成");
-            dynamicContext.setCompleted(true);
-        } else {
-            // 默认情况：继续执行
-            log.info("🔄 继续执行下一轮任务");
+        // ===== 循环重复检测：防止死循环 =====
+        String currentExecutionResult = dynamicContext.getValue("executionResult");
+        if (currentExecutionResult != null && dynamicContext.getPreviousRoundExecutionResult() != null) {
+            if (isContentRepeating(dynamicContext.getPreviousRoundExecutionResult(), currentExecutionResult)) {
+                int repeatCount = dynamicContext.getConsecutiveRepeatCount() + 1;
+                dynamicContext.setConsecutiveRepeatCount(repeatCount);
+                log.warn("⚠️ 检测到重复执行内容（第{}次连续重复），疑似死循环", repeatCount);
+                if (repeatCount >= 2) {
+                    log.warn("🛑 连续重复{}次，强制终止循环以避免死循环", repeatCount);
+                    dynamicContext.setCompleted(true);
+                    return;
+                }
+            } else {
+                // 内容有变化，重置重复计数
+                dynamicContext.setConsecutiveRepeatCount(0);
+            }
+        }
+        // 保存本轮执行结果供下一轮比较
+        dynamicContext.setPreviousRoundExecutionResult(currentExecutionResult);
+        
+        // 使用宽松正则匹配解析监督决策
+        String decision = parseSupervisionDecision(supervisionResult);
+        switch (decision) {
+            case "FAIL":
+                log.info("❌ 质量检查未通过，需要重新执行");
+                dynamicContext.setCurrentTask("根据质量监督的建议重新执行任务");
+                break;
+            case "OPTIMIZE":
+                log.info("🔧 质量检查建议优化，继续改进");
+                dynamicContext.setCurrentTask("根据质量监督的建议优化执行结果");
+                break;
+            case "PASS":
+                log.info("✅ 质量检查通过，任务完成");
+                dynamicContext.setCompleted(true);
+                break;
+            default:
+                // 默认情况：监督输出格式不匹配，检查是否为非任务/对话场景
+                handleUnrecognizedDecision(dynamicContext, supervisionResult);
+                break;
         }
     }
 
@@ -174,6 +202,75 @@ public class Step3QualitySupervisorNode extends AbstractExecuteSupport {
     /**
      * 提取结果摘要
      */
+    /**
+     * 使用宽松正则匹配解析监督决策结果
+     * 支持多种格式变体：全角/半角冒号、markdown加粗、多余空格等
+     * 
+     * @param supervisionResult 监督输出文本
+     * @return "PASS" / "FAIL" / "OPTIMIZE" / "UNKNOWN"
+     */
+    private String parseSupervisionDecision(String supervisionResult) {
+        if (supervisionResult == null) {
+            return "UNKNOWN";
+        }
+        
+        // 提取"是否通过"后面的内容，支持多种格式：
+        // 是否通过: PASS | 是否通过：PASS | **是否通过:** PASS | 是否通过: **PASS** 等
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+            "是否通过[：:\\s*]+(PASS|FAIL|OPTIMIZE)",
+            java.util.regex.Pattern.CASE_INSENSITIVE
+        );
+        java.util.regex.Matcher matcher = pattern.matcher(supervisionResult);
+        
+        if (matcher.find()) {
+            return matcher.group(1).toUpperCase();
+        }
+        
+        // 备选：如果文本中包含明确的质量结论关键词
+        String lower = supervisionResult.toLowerCase();
+        if (lower.contains("质量通过") || lower.contains("审核通过") || lower.contains("检查通过")) {
+            log.info("🔍 通过关键词推断决策为 PASS");
+            return "PASS";
+        }
+        
+        return "UNKNOWN";
+    }
+
+    /**
+     * 处理无法识别的监督决策输出
+     * 检查是否为对话/非任务场景，避免陷入死循环
+     */
+    private void handleUnrecognizedDecision(
+            DefaultAutoAgentExecuteStrategyFactory.DynamicContext dynamicContext,
+            String supervisionResult) {
+        
+        // 检查监督输出是否为对话式回复（非标准格式）
+        boolean isConversationalOutput = supervisionResult.contains("请问") ||
+                                        supervisionResult.contains("有什么") ||
+                                        supervisionResult.contains("你好") ||
+                                        supervisionResult.contains("您好") ||
+                                        supervisionResult.contains("感谢") ||
+                                        supervisionResult.contains("谢谢");
+        
+        // 检查当前任务是否为简单问候/非任务输入
+        String currentTask = dynamicContext.getCurrentTask();
+        boolean isShortGreeting = currentTask != null && 
+                                currentTask.length() <= 10 &&
+                                (currentTask.contains("你好") ||
+                                 currentTask.contains("您好") ||
+                                 currentTask.contains("谢谢") ||
+                                 currentTask.contains("感谢") ||
+                                 currentTask.contains("Hi") ||
+                                 currentTask.contains("Hello"));
+        
+        if (isConversationalOutput || isShortGreeting) {
+            log.info("✅ 检测到对话/非任务场景，监督结果非标准格式，自动判定为PASS");
+            dynamicContext.setCompleted(true);
+        } else {
+            log.info("🔄 监督决策无法识别，继续执行下一轮任务");
+        }
+    }
+
     private String extractSummary(String content) {
         if (content == null || content.trim().isEmpty()) {
             return "无内容";
@@ -186,6 +283,58 @@ public class Step3QualitySupervisorNode extends AbstractExecuteSupport {
         }
         
         return summary;
+    }
+
+    /**
+     * 检测两轮执行内容是否高度重复（死循环迹象）
+     * 使用简化版 Jaccard 相似度：比较两个文本中共同出现的单词比例
+     */
+    private boolean isContentRepeating(String previous, String current) {
+        if (previous == null || current == null) {
+            return false;
+        }
+        
+        // 取前500字符比较，避免超长文本
+        String prev = previous.length() > 500 ? previous.substring(0, 500) : previous;
+        String curr = current.length() > 500 ? current.substring(0, 500) : current;
+        
+        // 归一化：去空白、转小写
+        String prevNormalized = prev.replaceAll("\\s+", " ").toLowerCase().trim();
+        String currNormalized = curr.replaceAll("\\s+", " ").toLowerCase().trim();
+        
+        // 短文本完全一致检测
+        if (prevNormalized.length() < 50 || currNormalized.length() < 50) {
+            return prevNormalized.equals(currNormalized);
+        }
+        
+        // 计算简化的包含率：短文本中有多少比例的内容出现在长文本中
+        String shorter = prevNormalized.length() <= currNormalized.length() ? prevNormalized : currNormalized;
+        String longer = prevNormalized.length() > currNormalized.length() ? prevNormalized : currNormalized;
+        
+        // 将较短文本拆分为词组（3-gram），检查在长文本中的覆盖比例
+        int totalGrams = 0;
+        int matchedGrams = 0;
+        int gramSize = 3;
+        for (int i = 0; i <= shorter.length() - gramSize; i++) {
+            String gram = shorter.substring(i, i + gramSize);
+            totalGrams++;
+            if (longer.contains(gram)) {
+                matchedGrams++;
+            }
+        }
+        
+        if (totalGrams == 0) {
+            return false;
+        }
+        
+        double similarity = (double) matchedGrams / totalGrams;
+        boolean isRepeating = similarity > 0.85;
+        
+        if (isRepeating) {
+            log.info("🔁 内容相似度: {:.1f}%%, 判定为重复", similarity * 100);
+        }
+        
+        return isRepeating;
     }
 
 }

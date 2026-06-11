@@ -67,8 +67,9 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
         Flux<String> flux = chatClient
                 .prompt(executionPrompt)
                 .advisors(a -> a
-                        .param("chat_memory_conversation_id", requestParameter.getSessionId())
-                        .param("chat_memory_response_size", 1024))
+                        .param("chat_memory_conversation_id", requestParameter.getSessionId() + "_executor")
+                        .param("chat_memory_response_size", 1024)
+                        .param("skip_rag", true))
                 .stream().content();
 
         int step = dynamicContext.getStep();

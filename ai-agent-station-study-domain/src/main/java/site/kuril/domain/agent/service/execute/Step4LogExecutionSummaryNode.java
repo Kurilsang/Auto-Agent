@@ -2,6 +2,9 @@ package site.kuril.domain.agent.service.execute;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.PromptChatMemoryAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -12,6 +15,7 @@ import site.kuril.domain.agent.model.valobj.AiAgentClientFlowConfigVO;
 import site.kuril.domain.agent.model.valobj.enums.AiClientTypeEnumVO;
 import site.kuril.domain.agent.service.execute.factory.DefaultAutoAgentExecuteStrategyFactory;
 
+import java.util.List;
 import java.util.Map;
 
 // 移除静态导入，使用字符串常量
@@ -241,50 +245,69 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
             String executionHistory = dynamicContext.getExecutionHistory() != null ? 
                     dynamicContext.getExecutionHistory().toString() : "";
             
+            boolean isConversationMode = executionHistory.trim().isEmpty() 
+                    || executionHistory.equals("[首次执行]");
+            
             // 构建针对用户问题的最终答案提示词
-            String finalAnswerPrompt = String.format("""
-                    # 用户的原始问题
-                    %s
-                    
-                    # 你的任务
-                    请直接回答用户的问题，提供清晰、准确、实用的答案。
-                    
-                    # 参考信息（如果有的话）
-                    %s
-                    
-                    # 🚨 关键要求 - MCP工具调用结果处理
-                    **如果执行过程中调用了MCP工具（如文件操作、CSDN发布、微信通知等），必须在最终答案中包含工具调用的具体返回结果：**
-                    - ✅ CSDN文章发布：必须提供实际的CSDN文章URL链接
-                    - ✅ 文件创建：必须提供实际的文件路径
-                    - ✅ 微信通知：必须提供发送状态或消息ID
-                    - ✅ 其他工具调用：必须提供实际的返回值和结果
-                    
-                    **绝对禁止使用占位符或示例链接，如：**
-                    ❌ [待填写链接]
-                    ❌ https://blog.csdn.net/example_article
-                    ❌ [链接示例]
-                    
-                    # 其他要求
-                    1. 直接回答用户问题，不要提及"执行过程"、"分析步骤"等内部流程
-                    2. 如果是数学计算，直接给出计算结果和解释
-                    3. 如果是咨询建议，提供具体可行的方案
-                    4. 如果是知识问答，给出准确详细的解答
-                    5. 保持回答简洁明了，重点突出
-                    6. 如果问题涉及多个方面，分条回答
-                    7. **如果涉及工具调用，务必检查执行历史中的实际返回结果并包含在答案中**
-                    
-                    请现在开始直接回答用户的问题：
-                    """, 
-                    requestParameter.getMessage(),
-                    !executionHistory.trim().isEmpty() ? 
-                        "以下是相关的分析和处理信息：\n" + executionHistory : 
-                        "基于常识和专业知识回答");
+            String finalAnswerPrompt;
+            if (isConversationMode) {
+                // 对话模式：PromptChatMemoryAdvisor 会自动注入对话历史到上下文中
+                finalAnswerPrompt = String.format("""
+                        # 用户的消息
+                        %s
+                        
+                        # 你的任务
+                        你是一个友好的AI助手。请基于完整的对话上下文直接回应用户的消息。
+                        
+                        # 回答要求
+                        1. 直接回应，保持对话自然流畅，不要每轮都重新介绍自己
+                        2. 如果用户问"上一句话是什么"或类似需要回忆的问题，从对话上下文中查找并准确回答
+                        3. 如果有知识库参考资料，自然融入回答中
+                        4. 保持回答简洁、准确、有帮助
+                        """, requestParameter.getMessage());
+            } else {
+                // 任务模式：保留完整的任务指令
+                finalAnswerPrompt = String.format("""
+                        # 用户的原始问题
+                        %s
+                        
+                        # 你的任务
+                        请直接回答用户的问题，提供清晰、准确、实用的答案。
+                        
+                        # 参考信息（如果有的话）
+                        %s
+                        
+                        # 🚨 关键要求 - MCP工具调用结果处理
+                        **如果执行过程中调用了MCP工具（如文件操作、CSDN发布、微信通知等），必须在最终答案中包含工具调用的具体返回结果：**
+                        - ✅ CSDN文章发布：必须提供实际的CSDN文章URL链接
+                        - ✅ 文件创建：必须提供实际的文件路径
+                        - ✅ 微信通知：必须提供发送状态或消息ID
+                        - ✅ 其他工具调用：必须提供实际的返回值和结果
+                        
+                        **绝对禁止使用占位符或示例链接，如：**
+                        ❌ [待填写链接]
+                        ❌ https://blog.csdn.net/example_article
+                        ❌ [链接示例]
+                        
+                        # 其他要求
+                        1. 直接回答用户问题，不要提及"执行过程"、"分析步骤"等内部流程
+                        2. 如果是数学计算，直接给出计算结果和解释
+                        3. 如果是咨询建议，提供具体可行的方案
+                        4. 如果是知识问答，给出准确详细的解答
+                        5. 保持回答简洁明了，重点突出
+                        6. 如果问题涉及多个方面，分条回答
+                        7. **如果涉及工具调用，务必检查执行历史中的实际返回结果并包含在答案中**
+                        
+                        请现在开始直接回答用户的问题：
+                        """, 
+                        requestParameter.getMessage(),
+                        "以下是相关的分析和处理信息：\n" + executionHistory);
+            }
             
             // 使用AI生成最终答案 - 优先使用智能响应助手
             AiAgentClientFlowConfigVO summaryConfig = dynamicContext.getAiAgentClientFlowConfigVOMap().get(AiClientTypeEnumVO.RESPONSE_ASSISTANT.getCode());
             if (summaryConfig == null) {
                 log.warn("⚠️ 未找到RESPONSE_ASSISTANT配置，尝试使用其他可用配置");
-                // 尝试使用其他配置
                 summaryConfig = findAnyAvailableConfig(dynamicContext);
                 if (summaryConfig == null) {
                     log.warn("⚠️ 未找到任何可用配置，使用智能答案生成");
@@ -299,19 +322,27 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
                     .options(OpenAiChatOptions.builder()
                             .model("gpt-4o")
                             .maxTokens(3000)
-                            .temperature(0.7)
+                            .temperature(isConversationMode ? 0.7 : 0.7)
                             .build())
+                    .advisors(a -> a
+                            .advisors(buildChatMemoryAdvisor())
+                            .param("chat_memory_conversation_id", requestParameter.getSessionId())
+                            .param("chat_memory_response_size", 4096))
                     .stream().content();
             
             String finalAnswer = streamAndCollect(flux, "summary", dynamicContext, 4, requestParameter.getSessionId());
             
-            log.info("📝 最终答案已生成（流式输出完成）");
+            // 流式调用不会触发 PromptChatMemoryAdvisor.after()，
+            // 需要手动保存 Assistant 消息到共享 ChatMemory
+            // （User 消息已由 advisor.before() 自动保存）
+            saveAssistantToChatMemory(requestParameter.getSessionId(), finalAnswer);
+            
+            log.info("📝 最终答案已生成（流式输出完成，模式: {}）", isConversationMode ? "对话" : "任务");
             
         } catch (Exception e) {
             log.error("生成最终答案时出现异常", e);
             sendSseResult(dynamicContext, AutoAgentExecuteResultEntity.createErrorResult(4,
                 "生成最终答案时出现异常: " + e.getMessage(), requestParameter.getSessionId()));
-            // 使用智能答案而不是简化答案
             sendSmartDirectAnswer(requestParameter, dynamicContext);
         }
     }
@@ -328,6 +359,8 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
             String executionHistory = dynamicContext.getExecutionHistory() != null ? 
                     dynamicContext.getExecutionHistory().toString() : "";
             
+            boolean isConversationMode = executionHistory.trim().isEmpty();
+            
             // 找到任意可用的AI客户端
             AiAgentClientFlowConfigVO availableConfig = findAnyAvailableConfig(dynamicContext);
             if (availableConfig == null) {
@@ -337,40 +370,54 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
             }
             
             // 构建智能总结提示词
-            String smartSummaryPrompt = String.format("""
-                    # 用户问题
-                    %s
-                    
-                    # 你的任务
-                    请直接回答用户的问题，提供清晰、准确、实用的答案。
-                    
-                    # 可参考的处理信息
-                    %s
-                    
-                    # 🚨 关键要求 - MCP工具调用结果处理
-                    **如果处理信息中包含MCP工具调用的结果（如URL链接、文件路径、消息ID等），必须在最终答案中包含这些具体返回结果：**
-                    - ✅ CSDN文章发布：必须提供实际的CSDN文章URL链接
-                    - ✅ 文件创建：必须提供实际的文件路径  
-                    - ✅ 微信通知：必须提供发送状态或消息ID
-                    - ✅ 其他工具调用：必须提供实际的返回值和结果
-                    
-                    **绝对禁止使用占位符或示例链接！**
-                    
-                    # 其他回答要求
-                    1. 直接针对用户问题给出答案，不要提及内部处理流程
-                    2. 如果是计算问题，给出具体数值和计算过程
-                    3. 如果是咨询问题，提供可行的建议和方案
-                    4. 如果是知识问题，给出准确的解释和说明
-                    5. 回答要简洁明了，重点突出，便于理解
-                    6. 如果无法提供完整答案，请诚实说明原因
-                    7. **务必检查处理信息中的实际工具调用返回结果并包含在答案中**
-                    
-                    请直接开始回答用户的问题：
-                    """, 
-                    userQuestion,
-                    !executionHistory.trim().isEmpty() ? 
-                        "相关处理信息：\n" + executionHistory : 
-                        "基于专业知识和常识回答");
+            String smartSummaryPrompt;
+            if (isConversationMode) {
+                smartSummaryPrompt = String.format("""
+                        # 用户的消息
+                        %s
+                        
+                        # 你的任务
+                        你是一个友好的AI助手。请基于完整的对话上下文直接回应用户的消息。
+                        
+                        # 回答要求
+                        1. 直接回应，不要提及内部流程或分析步骤
+                        2. 如果有知识库参考资料，自然融入回答中
+                        3. 保持回答简洁、准确、有帮助
+                        """, userQuestion);
+            } else {
+                smartSummaryPrompt = String.format("""
+                        # 用户问题
+                        %s
+                        
+                        # 你的任务
+                        请直接回答用户的问题，提供清晰、准确、实用的答案。
+                        
+                        # 可参考的处理信息
+                        %s
+                        
+                        # 🚨 关键要求 - MCP工具调用结果处理
+                        **如果处理信息中包含MCP工具调用的结果（如URL链接、文件路径、消息ID等），必须在最终答案中包含这些具体返回结果：**
+                        - ✅ CSDN文章发布：必须提供实际的CSDN文章URL链接
+                        - ✅ 文件创建：必须提供实际的文件路径  
+                        - ✅ 微信通知：必须提供发送状态或消息ID
+                        - ✅ 其他工具调用：必须提供实际的返回值和结果
+                        
+                        **绝对禁止使用占位符或示例链接！**
+                        
+                        # 其他回答要求
+                        1. 直接针对用户问题给出答案，不要提及内部处理流程
+                        2. 如果是计算问题，给出具体数值和计算过程
+                        3. 如果是咨询问题，提供可行的建议和方案
+                        4. 如果是知识问题，给出准确的解释和说明
+                        5. 回答要简洁明了，重点突出，便于理解
+                        6. 如果无法提供完整答案，请诚实说明原因
+                        7. **务必检查处理信息中的实际工具调用返回结果并包含在答案中**
+                        
+                        请直接开始回答用户的问题：
+                        """, 
+                        userQuestion,
+                        "相关处理信息：\n" + executionHistory);
+            }
             
             ChatClient chatClient = getChatClientByClientId(availableConfig.getClientId());
             Flux<String> flux = chatClient
@@ -378,11 +425,18 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
                     .options(OpenAiChatOptions.builder()
                             .model("gpt-4o")
                             .maxTokens(2000)
-                            .temperature(0.3)
+                            .temperature(isConversationMode ? 0.7 : 0.3)
                             .build())
+                    .advisors(a -> a
+                            .advisors(buildChatMemoryAdvisor())
+                            .param("chat_memory_conversation_id", requestParameter.getSessionId())
+                            .param("chat_memory_response_size", 4096))
                     .stream().content();
             
             String smartAnswer = streamAndCollect(flux, "summary", dynamicContext, 4, requestParameter.getSessionId());
+            
+            // 流式调用不会触发 PromptChatMemoryAdvisor.after()，手动保存
+            saveAssistantToChatMemory(requestParameter.getSessionId(), smartAnswer);
             
             log.info("✅ AI智能总结答案生成完成（流式输出完成）");
                     
@@ -502,6 +556,71 @@ public class Step4LogExecutionSummaryNode extends AbstractExecuteSupport {
         // 发送未完成报告到前端
         sendSseResult(dynamicContext, AutoAgentExecuteResultEntity.createSummarySubResult(4, "incomplete_report", 
                 incompleteReport.toString(), requestParameter.getSessionId()));
+    }
+
+    /**
+     * 构建 PromptChatMemoryAdvisor
+     * 
+     * <p>使用全局共享的 {@link ChatMemory} Bean，
+     * advisor 会在每次 LLM 调用前后自动：
+     * <ol>
+     *   <li>调用前：从 ChatMemory 中按 conversation_id 读取对话历史，注入到 prompt 上下文</li>
+     *   <li>调用后：将本轮 User/Assistant 消息自动保存到 ChatMemory</li>
+     * </ol>
+     * 
+     * <p>通过 {@code chat_memory_conversation_id} advisor param 指定 conversation_id（sessionId），
+     * 不同会话的记忆自然隔离。</p>
+     */
+    private PromptChatMemoryAdvisor buildChatMemoryAdvisor() {
+        try {
+            ChatMemory sharedMemory = applicationContext.getBean("sharedChatMemory", ChatMemory.class);
+            PromptChatMemoryAdvisor advisor = PromptChatMemoryAdvisor.builder(sharedMemory).build();
+            log.info("🧠 ChatMemory Advisor 已构建 (sharedMemory={})", sharedMemory.getClass().getSimpleName());
+            return advisor;
+        } catch (Exception e) {
+            log.warn("无法获取共享 ChatMemory，创建独立内存作为兜底: {}", e.getMessage());
+            return PromptChatMemoryAdvisor.builder(
+                    org.springframework.ai.chat.memory.MessageWindowChatMemory.builder()
+                            .maxMessages(50)
+                            .build()
+            ).build();
+        }
+    }
+
+    /**
+     * 手动保存 Assistant 消息到共享 ChatMemory
+     * 
+     * <p>PromptChatMemoryAdvisor.adviseStream() 不会调用 after() 方法，
+     * 因此流式调用完成后需要手动保存 AI 回答到 ChatMemory，
+     * 否则下一轮对话无法检索到 AI 的回复。</p>
+     * 
+     * <p>User 消息已由 advisor.before() 自动保存，此处只需保存 Assistant 消息。</p>
+     */
+    private void saveAssistantToChatMemory(String sessionId, String assistantMessage) {
+        if (assistantMessage == null || assistantMessage.trim().isEmpty()) {
+            return;
+        }
+        try {
+            ChatMemory sharedMemory = applicationContext.getBean("sharedChatMemory", ChatMemory.class);
+            sharedMemory.add(sessionId, List.of(new AssistantMessage(assistantMessage)));
+            log.debug("手动保存 Assistant 消息到 ChatMemory [session={}]", sessionId);
+        } catch (Exception e) {
+            log.warn("手动保存 Assistant 消息失败: {}", e.getMessage());
+        }
+    }
+
+    private String extractSummary(String content) {
+        if (content == null || content.trim().isEmpty()) {
+            return "无内容";
+        }
+        
+        // 简化处理：取前150个字符作为摘要
+        String summary = content.trim();
+        if (summary.length() > 150) {
+            summary = summary.substring(0, 150) + "...";
+        }
+        
+        return summary;
     }
 
 }
