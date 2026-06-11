@@ -33,7 +33,7 @@ spring:
     # PgVector向量数据源配置
     pgvector:
       driver-class-name: org.postgresql.Driver
-      url: jdbc:postgresql://127.0.0.1:5432/ai-rag-knowledge
+      url: jdbc:postgresql://127.0.0.1:5433/ai-rag-knowledge
       username: postgres
       password: postgres
       hikari:

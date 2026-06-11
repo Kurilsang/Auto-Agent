@@ -4,10 +4,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 import site.kuril.domain.rag.model.valobj.DocumentTypeEnum;
 
 import javax.annotation.Resource;
+import java.util.Map;
 
 /**
  * 文档类型分析器
@@ -20,7 +23,7 @@ import javax.annotation.Resource;
 public class DocumentTypeAnalyzer {
 
     @Resource
-    private ChatModel chatModel;
+    private ApplicationContext applicationContext;
 
     // 文档预览的最大长度（防止token过长）
     private static final int MAX_PREVIEW_LENGTH = 2000;
@@ -35,6 +38,13 @@ public class DocumentTypeAnalyzer {
     public DocumentTypeEnum analyzeDocumentType(String content, String fileName) {
         try {
             log.info("开始分析文档类型，文件名: {}, 内容长度: {}", fileName, content.length());
+
+            // 动态获取 ChatModel（避免因多 Bean 导致注入失败）
+            ChatModel chatModel = getAvailableChatModel();
+            if (chatModel == null) {
+                log.warn("未找到可用的 ChatModel，跳过 LLM 文档类型分析，使用默认类型 OTHER");
+                return DocumentTypeEnum.OTHER;
+            }
 
             // 截取文档前部分内容进行分析
             String preview = getContentPreview(content);
@@ -135,6 +145,22 @@ public class DocumentTypeAnalyzer {
                 fileName != null ? fileName : "未提供",
                 preview
         );
+    }
+
+    /**
+     * 从 Spring 容器中动态获取一个可用的 ChatModel
+     * <p>避免直接通过 @Resource 注入时因存在多个 ChatModel Bean 而导致启动失败</p>
+     */
+    private ChatModel getAvailableChatModel() {
+        try {
+            Map<String, ChatModel> beans = applicationContext.getBeansOfType(ChatModel.class);
+            if (!beans.isEmpty()) {
+                return beans.values().iterator().next();
+            }
+        } catch (Exception e) {
+            log.warn("获取 ChatModel 时出错: {}", e.getMessage());
+        }
+        return null;
     }
 
     /**

@@ -83,7 +83,7 @@ public enum AiClientAdvisorTypeEnumVO {
                     Object searchRequest = searchRequestBuilder.getClass().getMethod("build").invoke(searchRequestBuilder);
                     
                     // 使用反射创建RagAnswerAdvisor
-                    Class<?> ragAdvisorClass = Class.forName("site.kuril.test.spring.ai.advisors.RagAnswerAdvisor");
+                    Class<?> ragAdvisorClass = Class.forName("site.kuril.app.rag.advisors.RagAnswerAdvisor");
                     Object ragAdvisor = ragAdvisorClass.getConstructor(
                         Class.forName("org.springframework.ai.vectorstore.VectorStore"),
                         searchRequestClass
