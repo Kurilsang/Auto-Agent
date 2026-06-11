@@ -2,16 +2,18 @@ package site.kuril.domain.agent.service.execute;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import io.modelcontextprotocol.client.McpSyncClient;
 import reactor.core.publisher.Flux;
 import site.kuril.domain.agent.model.entity.AutoAgentExecuteResultEntity;
 import org.springframework.stereotype.Service;
 import site.kuril.domain.agent.model.entity.ExecuteCommandEntity;
 import site.kuril.domain.agent.model.valobj.AiAgentClientFlowConfigVO;
+import site.kuril.domain.agent.model.valobj.AiClientVO;
 import site.kuril.domain.agent.model.valobj.enums.AiClientTypeEnumVO;
 import site.kuril.domain.agent.service.execute.factory.DefaultAutoAgentExecuteStrategyFactory;
+
+import java.util.Arrays;
+import java.util.List;
 
 // 移除静态导入，使用字符串常量
 
@@ -48,25 +50,22 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
 
         ChatClient chatClient = getChatClientByClientId(executorConfig.getClientId());
 
-        // 获取MCP客户端用于工具调用
+        // 获取MCP客户端用于工具调用（动态从 AiClientVO.mcpBeanNameList 获取）
         McpSyncClient[] mcpClients = getMcpClientsForClient(executorConfig.getClientId());
         
         // 执行具体任务
         log.info("🔧 开始精准任务执行（流式输出）...");
-        OpenAiChatOptions.Builder optionsBuilder = OpenAiChatOptions.builder()
-                .model("gpt-4o")
-                .maxTokens(4000)
-                .temperature(0.5);
         
-        // 如果有MCP客户端，配置工具回调
+        // MCP 工具已在 ChatClient 构建阶段集成（通过 defaultOptions 注入）
+        // 执行时无需重复配置，ChatClient 会使用构建时注入的默认工具回调
         if (mcpClients.length > 0) {
-            log.info("🛠️ 配置{}个MCP工具回调", mcpClients.length);
-            optionsBuilder.toolCallbacks(new SyncMcpToolCallbackProvider(mcpClients).getToolCallbacks());
+            log.info("🛠️ ChatClient已集成{}个MCP工具（构建阶段注入）", mcpClients.length);
+        } else {
+            log.warn("⚠️ 未配置MCP工具，使用纯文本模式执行");
         }
         
         Flux<String> flux = chatClient
                 .prompt(executionPrompt)
-                .options(optionsBuilder.build())
                 .advisors(a -> a
                         .param("chat_memory_conversation_id", requestParameter.getSessionId())
                         .param("chat_memory_response_size", 1024))
@@ -171,42 +170,51 @@ public class Step2PrecisionExecutorNode extends AbstractExecuteSupport {
     }
     
     /**
-     * 获取指定客户端的MCP客户端
+     * 获取指定客户端的MCP客户端（动态从 AiClientVO.mcpBeanNameList 获取）
+     * 不再硬编码 MCP ID，而是从数据库配置中动态读取
      */
     private McpSyncClient[] getMcpClientsForClient(String clientId) {
         try {
             java.util.List<McpSyncClient> mcpClientList = new java.util.ArrayList<>();
             
-            // 对于客户端3102，它有CSDN和FileSystem两个工具
-            if ("3102".equals(clientId)) {
-                // 尝试获取CSDN MCP客户端 (bean名称: ai_client_tool_mcp_5001)
+            // 从数据库动态获取 client 配置
+            List<AiClientVO> clientVOList = repository.AiClientVOByClientIds(Arrays.asList(clientId));
+            if (clientVOList == null || clientVOList.isEmpty()) {
+                log.warn("⚠️ 未找到客户端配置: clientId={}", clientId);
+                return new McpSyncClient[0];
+            }
+            
+            AiClientVO clientVO = clientVOList.get(0);
+            List<String> mcpBeanNameList = clientVO.getMcpBeanNameList();
+            
+            if (mcpBeanNameList == null || mcpBeanNameList.isEmpty()) {
+                log.info("客户端 {} 未配置MCP工具", clientId);
+                return new McpSyncClient[0];
+            }
+            
+            log.info("动态获取MCP工具列表: clientId={}, mcpBeanNames={}", clientId, mcpBeanNameList);
+            
+            for (String mcpBeanName : mcpBeanNameList) {
                 try {
-                    Object csdnBean = getBean("ai_client_tool_mcp_5001");
-                    if (csdnBean instanceof McpSyncClient) {
-                        McpSyncClient csdnClient = (McpSyncClient) csdnBean;
-                        mcpClientList.add(csdnClient);
-                        log.info("✅ 成功获取CSDN MCP客户端");
+                    Object mcpBean = getBean(mcpBeanName);
+                    if (mcpBean instanceof McpSyncClient) {
+                        McpSyncClient mcpClient = (McpSyncClient) mcpBean;
+                        mcpClientList.add(mcpClient);
+                        log.info("✅ 成功获取MCP客户端: beanName={}", mcpBeanName);
+                    } else {
+                        log.warn("⚠️ MCP Bean类型不正确: beanName={}, actualType={}", 
+                                mcpBeanName, mcpBean != null ? mcpBean.getClass().getName() : "null");
                     }
                 } catch (Exception e) {
-                    log.warn("⚠️ 无法获取CSDN MCP客户端: {}", e.getMessage());
-                }
-                
-                // 尝试获取FileSystem MCP客户端 (bean名称: ai_client_tool_mcp_5003) 
-                try {
-                    Object fileSystemBean = getBean("ai_client_tool_mcp_5003");
-                    if (fileSystemBean instanceof McpSyncClient) {
-                        McpSyncClient fileSystemClient = (McpSyncClient) fileSystemBean;
-                        mcpClientList.add(fileSystemClient);
-                        log.info("✅ 成功获取FileSystem MCP客户端");
-                    }
-                } catch (Exception e) {
-                    log.warn("⚠️ 无法获取FileSystem MCP客户端: {}", e.getMessage());
+                    log.warn("⚠️ 无法获取MCP Bean: beanName={}, 错误: {}", mcpBeanName, e.getMessage());
                 }
             }
             
+            log.info("MCP客户端获取完成: clientId={}, 成功获取 {} 个", clientId, mcpClientList.size());
             return mcpClientList.toArray(new McpSyncClient[0]);
+            
         } catch (Exception e) {
-            log.error("❌ 获取MCP客户端时出错: {}", e.getMessage());
+            log.error("❌ 获取MCP客户端时出错: clientId={}, 错误: {}", clientId, e.getMessage(), e);
             return new McpSyncClient[0];
         }
     }

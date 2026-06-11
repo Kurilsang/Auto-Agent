@@ -1,10 +1,13 @@
 package site.kuril.domain.agent.service.armory;
 
 import com.alibaba.fastjson.JSON;
+import io.modelcontextprotocol.client.McpSyncClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Service;
 import site.kuril.domain.agent.model.entity.ArmoryCommandEntity;
 import site.kuril.domain.agent.model.valobj.AiAgentEnumVO;
@@ -193,9 +196,26 @@ public class AiClientNode extends AbstractArmorySupport {
             }
         }
 
-        // 5. MCP工具集成（在模型层面已经处理，这里记录日志）
+        // 5. MCP工具集成：将 McpSyncClient 通过 SyncMcpToolCallbackProvider 转为 toolCallbacks
+        //    统一在 ChatClient 构建阶段注入，避免执行时补丁式处理
         if (mcpClients != null && !mcpClients.isEmpty()) {
-            log.info("MCP工具已在模型层面集成: {} 个工具", mcpClients.size());
+            List<McpSyncClient> mcpSyncClients = new ArrayList<>();
+            for (Object mcpClient : mcpClients) {
+                if (mcpClient instanceof McpSyncClient) {
+                    mcpSyncClients.add((McpSyncClient) mcpClient);
+                } else {
+                    log.warn("MCP客户端类型不正确，跳过集成: type={}", mcpClient.getClass().getName());
+                }
+            }
+            
+            if (!mcpSyncClients.isEmpty()) {
+                SyncMcpToolCallbackProvider toolCallbackProvider = new SyncMcpToolCallbackProvider(
+                        mcpSyncClients.toArray(new McpSyncClient[0]));
+                builder.defaultOptions(OpenAiChatOptions.builder()
+                        .toolCallbacks(toolCallbackProvider.getToolCallbacks())
+                        .build());
+                log.info("✅ MCP工具已集成到ChatClient默认选项: {} 个工具", mcpSyncClients.size());
+            }
         }
 
         // 6. 构建ChatClient
