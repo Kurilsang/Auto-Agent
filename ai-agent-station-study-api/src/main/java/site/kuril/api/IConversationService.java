@@ -36,4 +36,9 @@ public interface IConversationService {
      * 清空所有对话
      */
     Response<Void> clearAllConversations();
+
+    /**
+     * 重命名对话标题
+     */
+    Response<Void> renameConversation(String conversationId, String title);
 }

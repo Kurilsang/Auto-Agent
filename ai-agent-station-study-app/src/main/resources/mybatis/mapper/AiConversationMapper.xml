@@ -59,4 +59,9 @@
         DELETE FROM ai_conversation WHERE user_id = #{userId}
     </delete>
 
+    <update id="updateTitle">
+        UPDATE ai_conversation SET title = #{title}, update_time = NOW()
+        WHERE conversation_id = #{conversationId}
+    </update>
+
 </mapper>

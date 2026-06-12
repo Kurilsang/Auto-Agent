@@ -247,4 +247,40 @@ public class ConversationController implements IConversationService {
                     .build();
         }
     }
+
+    @Override
+    @PutMapping("/rename")
+    public Response<Void> renameConversation(@RequestParam("conversationId") String conversationId,
+                                             @RequestParam("title") String title) {
+        try {
+            Long userId = getCurrentUserId();
+            // 验证归属
+            AiConversation conversation = aiConversationDao.queryByConversationId(conversationId);
+            if (conversation == null) {
+                return Response.<Void>builder()
+                        .code(ResponseCode.UN_ERROR.getCode())
+                        .info("对话不存在")
+                        .build();
+            }
+            if (!userId.equals(conversation.getUserId())) {
+                return Response.<Void>builder()
+                        .code(ResponseCode.UN_ERROR.getCode())
+                        .info("无权修改该对话")
+                        .build();
+            }
+
+            aiConversationDao.updateTitle(conversationId, title);
+            log.info("重命名对话: userId={}, conversationId={}, title={}", userId, conversationId, title);
+            return Response.<Void>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .build();
+        } catch (Exception e) {
+            log.error("重命名对话失败: conversationId={}", conversationId, e);
+            return Response.<Void>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info("重命名失败: " + e.getMessage())
+                    .build();
+        }
+    }
 }

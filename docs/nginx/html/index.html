@@ -402,6 +402,130 @@
             color: #4f46e5;
         }
 
+        /* 对话列表滚动容器（flex-1 占满剩余空间，独立滚动） */
+        #chatListWrapper {
+            overflow-y: auto;
+            border-top: 1px solid #f3f4f6;
+            border-bottom: 1px solid #f3f4f6;
+            background: rgba(249, 250, 251, 0.3);
+        }
+
+        /* 查看更多按钮 */
+        .show-more-btn {
+            display: block;
+            width: 100%;
+            padding: 6px 0;
+            text-align: center;
+            font-size: 12px;
+            color: #6366f1;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            border-radius: 0 0 8px 8px;
+            transition: all 0.2s;
+        }
+
+        .show-more-btn:hover {
+            background: rgba(99, 102, 241, 0.08);
+            color: #4f46e5;
+        }
+
+        /* 对话项更多操作 */
+        .chat-item {
+            position: relative;
+        }
+
+        .chat-item-more {
+            display: none;
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            border: none;
+            background: transparent;
+            color: #9ca3af;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: 700;
+            line-height: 28px;
+            text-align: center;
+            letter-spacing: 1px;
+            transition: all 0.15s ease;
+        }
+
+        .chat-item:hover .chat-item-more {
+            display: block;
+        }
+
+        .chat-item-more:hover {
+            background: rgba(79, 70, 229, 0.1);
+            color: #4f46e5;
+        }
+
+        /* 操作面板弹出框 */
+        .chat-action-panel {
+            position: absolute;
+            right: 8px;
+            top: 100%;
+            margin-top: 4px;
+            z-index: 100;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.08);
+            padding: 6px;
+            min-width: 150px;
+            animation: panelSlideIn 0.15s ease-out;
+        }
+
+        @keyframes panelSlideIn {
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .chat-action-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            cursor: pointer;
+            font-size: 13px;
+            color: #374151;
+            transition: background 0.15s ease;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        .chat-action-btn:hover {
+            background: #f3f4f6;
+        }
+
+        .chat-action-btn.rename-btn:hover {
+            background: rgba(79, 70, 229, 0.08);
+            color: #4f46e5;
+        }
+
+        .chat-action-btn.delete-btn:hover {
+            background: rgba(220, 38, 38, 0.08);
+            color: #dc2626;
+        }
+
+        .chat-action-btn svg {
+            flex-shrink: 0;
+        }
+
+        .chat-action-divider {
+            height: 1px;
+            background: #e5e7eb;
+            margin: 4px 6px;
+        }
+
         /* ===== 登录/注册页面样式 ===== */
         #authOverlay {
             position: fixed;
@@ -579,9 +703,10 @@
 <div id="mainApp" style="display:none;" class="h-screen">
 
 <div class="h-screen flex overflow-hidden p-4 gap-4">
-    <!-- 左侧控制面板 -->
-    <aside class="w-80 sidebar rounded-xl overflow-y-auto custom-scrollbar">
-        <div class="p-4">
+    <!-- 左侧控制面板（flex布局：顶部固定 + 列表滚动 + 底部固定） -->
+    <aside class="w-80 sidebar rounded-xl flex flex-col overflow-hidden">
+        <!-- 顶部固定区域：用户信息 + 对话管理标题和按钮 -->
+        <div class="p-4 pb-2">
             <!-- 用户信息栏 -->
             <div id="userBar" class="visible flex items-center justify-between mb-4 p-2 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg">
                 <span class="text-sm font-medium text-gray-700">
@@ -591,55 +716,59 @@
                 <button class="btn-logout" onclick="handleLogout()">退出</button>
             </div>
 
-            <!-- 对话管理 -->
-            <div class="mb-5">
-                <h2 class="font-bold mb-3 text-lg text-gray-900 flex items-center gap-2">
-                    <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                    </svg>
-                    对话管理
-                </h2>
-                
-                <!-- 对话操作按钮 -->
-                <div class="flex gap-2 mb-4">
-                    <button id="newChatBtn" class="btn btn-secondary flex items-center gap-2 text-sm flex-1">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <!-- 对话管理标题 -->
+            <h2 class="font-bold mb-3 text-lg text-gray-900 flex items-center gap-2">
+                <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                </svg>
+                对话管理
+            </h2>
+            
+            <!-- 对话操作按钮 -->
+            <div class="flex gap-2 mb-3">
+                <button id="newChatBtn" class="btn btn-secondary flex items-center gap-2 text-sm flex-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
             </svg>
             新建对话
         </button>
-                    <button id="clearAllChatsBtn" class="btn btn-danger flex items-center gap-2 text-sm flex-1">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button id="clearAllChatsBtn" class="btn btn-danger flex items-center gap-2 text-sm flex-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
             </svg>
                         清空
         </button>
     </div>
-                
-                <!-- 对话历史列表 -->
-                <ul id="chatList" class="space-y-1">
-                </ul>
-            </div>
-            
-            <!-- 知识库管理入口 -->
-            <div class="mb-5">
-                <h2 class="font-bold mb-3 text-lg text-gray-900 flex items-center gap-2">
-                    <svg class="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
-                    </svg>
-                    知识库
-                </h2>
-                <a href="rag.html"
-                   class="flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-all duration-200 hover:bg-purple-50 border-l-3 border-transparent hover:border-purple-500 text-gray-700 hover:text-purple-700"
-                   style="text-decoration: none;">
-                    <span class="text-lg">📚</span>
-                    <div>
-                        <div class="font-medium text-sm">知识库管理</div>
-                        <div class="text-xs text-gray-500">上传文档 & Q&A编辑</div>
-                    </div>
-                </a>
-            </div>
+        </div>
 
+        <!-- 对话列表 - 占剩余空间，独立滚动 -->
+        <div id="chatListWrapper" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4">
+            <ul id="chatList" class="space-y-1">
+            </ul>
+        </div>
+
+        <!-- 查看更多按钮 -->
+        <div id="showMoreContainer" class="px-4 hidden">
+            <button id="showMoreBtn" class="show-more-btn" onclick="toggleShowMore()">查看更多 ↓</button>
+        </div>
+
+        <!-- 知识库 - 固定在底部 -->
+        <div class="p-4 pt-2">
+            <h2 class="font-bold mb-3 text-lg text-gray-900 flex items-center gap-2">
+                <svg class="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+                </svg>
+                知识库
+            </h2>
+            <a href="rag.html"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-all duration-200 hover:bg-purple-50 border-l-3 border-transparent hover:border-purple-500 text-gray-700 hover:text-purple-700"
+               style="text-decoration: none;">
+                <span class="text-lg">📚</span>
+                <div>
+                    <div class="font-medium text-sm">知识库管理</div>
+                    <div class="text-xs text-gray-500">上传文档 & Q&A编辑</div>
+                </div>
+            </a>
         </div>
     </aside>
 
@@ -908,6 +1037,10 @@
     let isConnected = false;
     let currentMessages = [];     // 当前对话的消息记录
     let currentChatTitle = '';    // 当前对话标题
+
+    // 对话列表状态
+    let _allConversations = [];     // 全部对话列表缓存
+    let _showAllChats = false;      // 是否展开全部对话
 
     // 思考块状态
     let currentThinkBlock = null;   // 当前活跃的思考块 DOM 元素
@@ -1499,6 +1632,8 @@
         .then(function(result) {
             if (result.code === '0000') {
                 console.log('对话已保存: ' + sessionId);
+                // 保存后清除本地缓存，以数据库为准
+                delete conversationCache[sessionId];
                 loadConversationList(); // 刷新侧边栏列表
             }
         })
@@ -1515,7 +1650,8 @@
             .then(function(res) { return res.json(); })
             .then(function(result) {
                 if (result.code === '0000' && result.data) {
-                    renderChatList(result.data.conversations || []);
+                    var convs = result.data.conversations || [];
+                    renderChatList(convs);
                 }
             })
             .catch(function(err) {
@@ -1523,35 +1659,38 @@
             });
     }
 
-    // 渲染侧边栏对话列表
+    // 渲染侧边栏对话列表（默认显示10条，超出部分通过"查看更多"展开）
     function renderChatList(conversations) {
+        _allConversations = conversations || [];
+        _showAllChats = false;
+        doRenderChatList();
+    }
+
+    // 实际渲染
+    function doRenderChatList() {
         var chatList = document.getElementById('chatList');
         chatList.innerHTML = '';
 
-        // 始终添加当前对话作为列表第一项
-        var currentLi = document.createElement('li');
-        currentLi.className = 'chat-item active';
-        currentLi.setAttribute('data-conversation-id', sessionId);
-        currentLi.onclick = function() { switchConversation(sessionId); };
+        // 所有对话按时序排列（包括当前对话），活跃项高亮
+        var allConvs = _allConversations;
 
-        var displayTitle = currentChatTitle || '新对话';
-        currentLi.innerHTML = ''
-            + '<div class="font-medium text-sm text-gray-800">当前对话</div>'
-            + '<div class="text-xs text-gray-500 mt-1" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
-            + displayTitle + '</div>';
+        // 默认最多显示 9 条，超出部分通过"查看更多"展开
+        var maxVisible = 9;
+        var hasMore = allConvs.length > maxVisible;
+        var visibleConvs = (_showAllChats || !hasMore) ? allConvs : allConvs.slice(0, maxVisible);
 
-        chatList.appendChild(currentLi);
-
-        // 添加已保存的对话列表（排除当前会话，避免重复）
-        conversations.forEach(function(conv) {
-            if (conv.conversationId === sessionId) return;
-
+        // 添加对话列表
+        visibleConvs.forEach(function(conv) {
             var li = document.createElement('li');
             li.className = 'chat-item';
+            if (conv.conversationId === sessionId) {
+                li.classList.add('active');
+            }
             li.setAttribute('data-conversation-id', conv.conversationId);
             li.onclick = function() { switchConversation(conv.conversationId); };
 
             var title = conv.title || '新对话';
+            var isActive = conv.conversationId === sessionId;
             var dateStr = '';
             if (conv.updateTime) {
                 var d = new Date(conv.updateTime);
@@ -1561,19 +1700,52 @@
             }
 
             li.innerHTML = ''
-                + '<div class="font-medium text-sm text-gray-800" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+                + '<div class="font-medium text-sm text-gray-800" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:32px;">'
                 + title
+                + (isActive ? ' <span class="text-xs text-indigo-500 font-normal">· 当前</span>' : '')
                 + '</div>'
                 + '<div class="flex items-center justify-between mt-1">'
                 + '<span class="text-xs text-gray-500">' + (conv.messageCount || 0) + ' 条消息 · ' + dateStr + '</span>'
-                + '<button class="text-xs text-red-400 hover:text-red-600" onclick="event.stopPropagation(); deleteConversationItem(\''
-                + conv.conversationId + '\')" title="删除">'
-                + '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">'
-                + '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>'
-                + '</svg></button></div>';
+                + '</div>'
+                + '<button class="chat-item-more" onclick="event.stopPropagation(); toggleChatActionPanel(event, \''
+                + conv.conversationId + '\')" title="更多操作">···</button>';
 
             chatList.appendChild(li);
         });
+
+        // 控制"查看更多"/"收起"按钮
+        var showMoreContainer = document.getElementById('showMoreContainer');
+        var showMoreBtn = document.getElementById('showMoreBtn');
+        if (hasMore) {
+            showMoreContainer.classList.remove('hidden');
+            if (_showAllChats) {
+                showMoreBtn.textContent = '收起 ↑';
+            } else {
+                var remaining = allConvs.length - maxVisible;
+                showMoreBtn.textContent = '查看更多 (' + remaining + '项) ↓';
+            }
+        } else {
+            showMoreContainer.classList.add('hidden');
+        }
+    }
+
+    // 切换查看更多/收起
+    function toggleShowMore() {
+        _showAllChats = !_showAllChats;
+        doRenderChatList();
+    }
+
+    // 本地对话缓存：切换对话时暂存当前对话，避免因切换而触发时间更新
+    var conversationCache = {};
+
+    // 将当前对话暂存到本地缓存
+    function cacheCurrentConversation() {
+        if (currentMessages.length > 0) {
+            conversationCache[sessionId] = {
+                title: currentChatTitle || '新对话',
+                messages: currentMessages.slice()
+            };
+        }
     }
 
     // 切换到指定对话
@@ -1581,38 +1753,54 @@
         // 如果是当前对话，不操作
         if (conversationId === sessionId) return;
 
-        // 如果有未保存的当前对话，先保存
-        if (currentMessages.length > 0) {
-            saveConversationSync(conversationId);
-            return;
-        }
+        // 暂存当前对话到本地缓存（不保存到后端，避免触发时间更新）
+        cacheCurrentConversation();
 
-        loadConversationById(conversationId);
+        // 切换前检查缓存
+        var cached = conversationCache[conversationId];
+        if (cached) {
+            // 从缓存恢复，无需后端请求
+            restoreCachedConversation(conversationId, cached);
+        } else {
+            loadConversationById(conversationId);
+        }
     }
 
-    // 同步保存后切换
-    function saveConversationSync(targetId) {
-        var data = {
-            conversationId: sessionId,
-            title: currentChatTitle || '新对话',
-            messages: currentMessages
-        };
+    // 从缓存恢复对话
+    function restoreCachedConversation(conversationId, cached) {
+        clearPreviousMessages();
 
-        fetch(CONVERSATION_API + '/save', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + getToken()
-            },
-            body: JSON.stringify(data)
-        })
-        .then(function(res) { return res.json(); })
-        .then(function() {
-            loadConversationById(targetId);
-        })
-        .catch(function() {
-            loadConversationById(targetId);
+        sessionId = conversationId;
+        document.getElementById('sessionId').textContent = sessionId;
+        currentChatTitle = cached.title;
+        currentMessages = [];
+
+        cached.messages.forEach(function(msg) {
+            if (msg.role === 'user') {
+                addUserMessageSilent(msg.content);
+            } else {
+                addFinalMessage(msg.messageType, msg.subType, msg.content, msg.step);
+            }
+            if (msg.role === 'user') {
+                currentMessages.push({
+                    role: msg.role,
+                    messageType: msg.messageType,
+                    subType: msg.subType,
+                    content: msg.content,
+                    step: msg.step,
+                    sequence: currentMessages.length
+                });
+            }
         });
+
+        updateActiveChatItem(conversationId);
+        loadConversationList();
+    }
+
+    // 已废弃，保留兼容
+    function saveConversationSync(targetId) {
+        cacheCurrentConversation();
+        loadConversationById(targetId);
     }
 
     // 加载指定对话
@@ -1666,6 +1854,9 @@
             }
         });
 
+        // 从后端加载后清除本地缓存，以数据库为准
+        delete conversationCache[detail.conversationId];
+
         // 更新侧边栏高亮
         updateActiveChatItem(detail.conversationId);
         loadConversationList();
@@ -1711,6 +1902,8 @@
         .then(function(res) { return res.json(); })
         .then(function(result) {
             if (result.code === '0000') {
+                // 清除本地缓存
+                delete conversationCache[conversationId];
                 // 如果删除的是当前对话，创建新对话
                 if (conversationId === sessionId) {
                     createNewChatInternal();
@@ -1723,6 +1916,151 @@
         });
     }
 
+    // 切换对话操作面板
+    function toggleChatActionPanel(event, conversationId) {
+        event.stopPropagation();
+
+        // 关闭其他已打开的面板
+        var existing = document.querySelector('.chat-action-panel');
+        if (existing) {
+            existing.remove();
+        }
+
+        var btn = event.currentTarget;
+        var li = btn.closest('.chat-item');
+        if (!li) return;
+
+        // 创建面板
+        var panel = document.createElement('div');
+        panel.className = 'chat-action-panel';
+        panel.setAttribute('data-conversation-id', conversationId);
+        panel.innerHTML = ''
+            + '<button class="chat-action-btn rename-btn" onclick="event.stopPropagation(); startRenameConversation(\''
+            + conversationId + '\')">'
+            + '<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">'
+            + '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>'
+            + '</svg>'
+            + '重命名'
+            + '</button>'
+            + '<div class="chat-action-divider"></div>'
+            + '<button class="chat-action-btn delete-btn" onclick="event.stopPropagation(); closeChatActionPanel(); deleteConversationItem(\''
+            + conversationId + '\')">'
+            + '<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">'
+            + '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>'
+            + '</svg>'
+            + '删除'
+            + '</button>';
+
+        li.appendChild(panel);
+
+        // 点击外部关闭面板
+        setTimeout(function() {
+            document.addEventListener('click', closeChatActionPanelOnOutside, { once: true });
+        }, 0);
+    }
+
+    function closeChatActionPanelOnOutside(e) {
+        if (!e.target.closest('.chat-action-panel') && !e.target.closest('.chat-item-more')) {
+            closeChatActionPanel();
+        } else if (!e.target.closest('.chat-action-panel') && e.target.closest('.chat-item-more')) {
+            // 点击了其他 ... 按钮，重新注册监听
+            document.addEventListener('click', closeChatActionPanelOnOutside, { once: true });
+        }
+    }
+
+    function closeChatActionPanel() {
+        var panel = document.querySelector('.chat-action-panel');
+        if (panel) {
+            panel.remove();
+        }
+    }
+
+    // 开始重命名
+    function startRenameConversation(conversationId) {
+        closeChatActionPanel();
+
+        // 找到对应的对话列表项
+        var item = document.querySelector('#chatList .chat-item[data-conversation-id="' + conversationId + '"]');
+        if (!item) return;
+
+        var titleDiv = item.querySelector('.font-medium');
+        if (!titleDiv) return;
+
+        var currentTitle = titleDiv.textContent;
+
+        // 创建输入框替换标题
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.value = currentTitle;
+        input.className = 'input';
+        input.style.cssText = 'width:100%;padding:4px 8px;font-size:13px;position:relative;z-index:101;';
+
+        // 保存原始 HTML
+        var originalHTML = titleDiv.innerHTML;
+        titleDiv.innerHTML = '';
+        titleDiv.appendChild(input);
+
+        // 阻止点击输入框时触发对话切换
+        input.addEventListener('click', function(e) {
+            e.stopPropagation();
+        });
+
+        input.focus();
+        input.select();
+
+        var submitted = false;
+
+        function doRename(newTitle) {
+            if (submitted) return;
+            submitted = true;
+            var trimmed = (newTitle || '').trim();
+            if (!trimmed || trimmed === currentTitle) {
+                titleDiv.innerHTML = originalHTML;
+                return;
+            }
+
+            // 调用后端 API 重命名
+            var url = CONVERSATION_API + '/rename?conversationId=' + encodeURIComponent(conversationId)
+                    + '&title=' + encodeURIComponent(trimmed);
+            fetch(url, {
+                method: 'PUT',
+                headers: { 'Authorization': 'Bearer ' + getToken() }
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(result) {
+                if (result.code === '0000') {
+                    loadConversationList();
+                } else {
+                    alert('重命名失败: ' + (result.info || '未知错误'));
+                    titleDiv.innerHTML = originalHTML;
+                }
+            })
+            .catch(function(err) {
+                console.error('重命名失败:', err);
+                titleDiv.innerHTML = originalHTML;
+            });
+        }
+
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                doRename(input.value);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                doRename(null); // 取消，恢复原标题
+            }
+        });
+
+        input.addEventListener('blur', function() {
+            // 延迟执行，让 keydown 事件先处理
+            setTimeout(function() {
+                if (!submitted) {
+                    doRename(input.value);
+                }
+            }, 150);
+        });
+    }
+
     // 新建对话内部实现
     function createNewChatInternal() {
         clearPreviousMessages();
@@ -1730,8 +2068,6 @@
         document.getElementById('sessionId').textContent = sessionId;
         document.getElementById('messageInput').value = '';
         document.getElementById('messageInput').focus();
-        // 立即刷新侧边栏：动态创建"当前对话"条目，后续 loadConversationList 会补充完整列表
-        renderChatList([]);
         loadConversationList();
     }
 
@@ -1755,7 +2091,6 @@
             .then(function(res) { return res.json(); })
             .then(function() {
                 createNewChatInternal();
-                loadConversationList();
             })
             .catch(function(err) {
                 console.error('清空对话失败:', err);

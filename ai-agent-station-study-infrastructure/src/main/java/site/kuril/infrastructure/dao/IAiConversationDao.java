@@ -24,4 +24,6 @@ public interface IAiConversationDao {
     List<AiConversation> queryByUserId(@Param("userId") Long userId);
 
     int deleteByUserId(@Param("userId") Long userId);
+
+    int updateTitle(@Param("conversationId") String conversationId, @Param("title") String title);
 }
